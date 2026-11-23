@@ -25,6 +25,7 @@
 4. **Verify changes:** Run relevant checks. For a reproducible logic bug, use a failing test to demonstrate the fix when practical. Record manual checks and known limitations; follow the selected Build 4 evaluation track.
 5. **Zero secrets in code:** Never hardcode API keys, tokens, or credentials. Always read from environment variables (`.env`) and update `.env.example` when new variables are needed.
 6. **Stop when looping:** If a fix fails twice in a row, stop, summarize what failed, and ask the human before trying a third approach.
+7. **Narrate disruptive actions:** Tell me before stopping or restarting my running app/server, even during testing — don't do it silently.
 
 ## 4. Shipping (Deploying to Render)
 
@@ -44,4 +45,11 @@ Fernweh deploys as a single Render **Web Service** on the Beginner lane — no D
 6. Click **Create Web Service**. Render builds and starts the app automatically, and sets its own `PORT` environment variable — `app.py` already reads `PORT` (defaulting to 8000 locally) and binds to `0.0.0.0`, so no code changes are needed per deploy.
 7. Once it's live, Render gives you a public URL like `https://fernweh-xxxx.onrender.com`. Open it and run through the trip-planning flow once to confirm it works end to end.
 8. **Beginner-lane heads-up:** the free tier spins the service down after a period of inactivity. The first request after it's been idle can take up to ~30–60 seconds to "wake up" — that's expected, not a bug.
-9. To redeploy after future changes, just push to GitHub — Render auto-deploys on new commits to the connected branch.
+9. This repo is connected to Render as a **public repo** (no auto-deploy hook), so pushing to GitHub alone does not redeploy it. To redeploy after future changes: push to GitHub, then in Render go to this service → **Manual Deploy → Deploy latest commit**.
+
+## 5. Ask Me First
+
+Always check with me before:
+- Deleting data
+- Changing hosting or environment settings, keys, secrets, or permissions
+- Anything that costs money

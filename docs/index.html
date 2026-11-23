@@ -207,14 +207,15 @@
       <p class="section-label">Product Showcase</p>
       <h2>Prototype / Live App / 2-Min Video</h2>
       <p>
-        <strong>Current Status:</strong> Build 3 in progress: redesigned local web app.<br />
+        <strong>Current Status:</strong> Build 3: live on Render.<br />
+        <strong>Live App:</strong> <a href="https://aj5063-fernweh.onrender.com" target="_blank" rel="noopener">aj5063-fernweh.onrender.com</a><br />
         <strong>Demo:</strong> Enter trip details and each friend's profile, get 8 restaurants and 8 activities as cards with cost per person, a Google Maps verify link, and thumbs up/down voting.
       </p>
       <div class="image-frame">
         <img src="fernweh-app.png" alt="Fernweh web app showing a trip form and restaurant and activity result cards with price level, why it fits the group, cost per person, a Google Maps verify link, and thumbs up/down voting buttons" />
       </div>
       <p class="meta">
-        Enter trip details and each friend's profile, get 8 restaurants and 8 activities as cards with cost per person, a Google Maps verify link, and thumbs up/down voting. Add the live cloud app link and two-minute video in Build 5.
+        Enter trip details and each friend's profile, get 8 restaurants and 8 activities as cards with cost per person, a Google Maps verify link, and thumbs up/down voting.
       </p>
     </section>
 
@@ -270,6 +271,11 @@
           <div class="stat-value">TBD</div>
         </div>
       </div>
+
+      <h3>5. Hosting, Data & Security (Build 3)</h3>
+      <p><strong>Hosting:</strong> Render (free/Beginner tier), live at <a href="https://aj5063-fernweh.onrender.com" target="_blank" rel="noopener">aj5063-fernweh.onrender.com</a>.</p>
+      <p><strong>Database:</strong> None — nothing is saved. Every trip request is processed in memory and discarded.</p>
+      <p><strong>Security choices:</strong> The OpenRouter key stays on the server and is never sent to the browser. Requests are capped by a per-IP limit (10/minute) and a global limit (30/minute across all visitors) to bound cost from abuse, plus hard caps on input sizes. The OpenRouter key also has a $5 spending cap as a hard ceiling. Full write-up: <a href="https://github.com/building-with-ai-f26/aj5063-Fernweh/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>.</p>
     </section>
 
     <!-- WEEKLY BUILD LOG (Updated at least twice a week via Git commits) -->
@@ -300,9 +306,10 @@
       <div class="log-entry">
         <h3>Build 3 · Build.exe: The Core Workflow (Due Nov 23)</h3>
         <ul>
-          <li><strong>What shipped:</strong> [End-to-end workflow working with real inputs + PostHog funnel events]</li>
-          <li><strong>What broke / changed in PRD:</strong> [Fill in]</li>
-          <li><strong>Cost & time this week:</strong> $[0.00] · [0] hours</li>
+          <li><strong>What shipped:</strong> Fernweh live on Render, plus a full security audit with fixes.</li>
+          <li><strong>Things learned with AI:</strong> How to deploy a Python app to a public URL with Render and set secrets as environment variables instead of in code; that anything in a screenshot or chat counts as leaked, so keys get rotated right away; and how rate limits and spending caps protect a public AI app from runaway costs. The agent's security review found a rate-limit bypass I wouldn't have thought to test, and showed that a fix has to be verified on the real platform, not just locally.</li>
+          <li><strong>What broke / changed in PRD:</strong> The first deploy failed because Render guessed Node; fixed the build and start commands. An API key was exposed in a screenshot and replaced. The first rate-limit fix didn't hold on Render, so we documented it and relied on the global cap and spending cap.</li>
+          <li><strong>Cost & time this week:</strong> $0.00 · 3 hours</li>
         </ul>
       </div>
 
