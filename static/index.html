@@ -246,6 +246,28 @@
 
   #status { margin: 20px 0; color: var(--muted); font-style: italic; }
   #error { margin: 20px 0; color: var(--brass-dark); font-weight: 600; }
+  .assumptions-note {
+    display: none;
+    font-size: 13px;
+    font-style: italic;
+    color: var(--muted);
+    border-left: 2px solid var(--border);
+    padding: 2px 0 2px 14px;
+    margin: 20px 0;
+  }
+  .assumptions-note.visible { display: block; }
+  .assumptions-note p { margin: 0 0 4px; }
+  .assumptions-note p:last-child { margin-bottom: 0; }
+  .plan-message {
+    display: none;
+    font-size: 15px;
+    color: var(--ink);
+    background: var(--ivory-deep);
+    border-radius: 2px;
+    padding: 20px 24px;
+    margin: 20px 0;
+  }
+  .plan-message.visible { display: block; }
   .results-section { margin-top: 56px; }
   .results-section h2 { font-size: 23px; margin-bottom: 20px; }
   .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 24px 20px; }
@@ -274,7 +296,13 @@
   }
   .photo-credit-line { font-size: 10px; color: var(--muted); margin: 14px 0 0; }
   .photo-credit-line a { color: var(--muted); text-decoration: underline; text-decoration-color: var(--border); }
-  .card h3 { margin: 2px 0 10px; font-size: 19px; font-weight: 500; }
+  .card h3 { margin: 2px 0 4px; font-size: 19px; font-weight: 500; }
+  .neighborhood {
+    font-size: 12px;
+    font-style: italic;
+    color: var(--muted);
+    margin: 0 0 10px;
+  }
   .price {
     display: block;
     font-size: 11px;
@@ -565,6 +593,8 @@
 
   <div id="status"></div>
   <div id="error"></div>
+  <div id="plan-message" class="plan-message"></div>
+  <div id="assumptions-note" class="assumptions-note"></div>
   <div id="results"></div>
 
   <div id="next-up" class="fade-section">
@@ -756,6 +786,7 @@
         '<p class="photo-label">Representative image</p>' +
         '<span class="unverified">Unverified — confirm before booking</span>' +
         '<h3></h3>' +
+        '<p class="neighborhood"></p>' +
         '<p class="price"></p>' +
         '<p class="why"></p>' +
         '<p class="cost"></p>' +
@@ -768,6 +799,7 @@
       card.querySelector(".card-photo").src = item.photo_url || "";
       card.querySelector(".card-photo").alt = (item.name || "Suggestion") + " — representative photo";
       card.querySelector("h3").textContent = item.name || "Unnamed suggestion";
+      card.querySelector(".neighborhood").textContent = item.neighborhood || "";
       card.querySelector(".price").textContent = item.price_level || "";
       card.querySelector(".why").textContent = item.why_fits || "";
       card.querySelector(".cost").textContent = "Rough cost per person: " + (item.cost_per_person || "unknown");
@@ -820,9 +852,15 @@
     const errorEl = document.getElementById("error");
     const resultsEl = document.getElementById("results");
     const submitBtn = document.getElementById("submit-btn");
+    const planMessageEl = document.getElementById("plan-message");
+    const assumptionsEl = document.getElementById("assumptions-note");
 
     errorEl.textContent = "";
     resultsEl.innerHTML = "";
+    planMessageEl.textContent = "";
+    planMessageEl.classList.remove("visible");
+    assumptionsEl.innerHTML = "";
+    assumptionsEl.classList.remove("visible");
 
     const startDate = startDateInput.value;
     const endDate = endDateInput.value;
@@ -860,6 +898,22 @@
       if (!res.ok) {
         errorEl.textContent = data.error || "Something went wrong.";
         return;
+      }
+
+      if (data.plannable === false) {
+        planMessageEl.textContent = data.message ||
+          "That doesn't look like a real destination — could you share one we can actually plan a trip to?";
+        planMessageEl.classList.add("visible");
+        return;
+      }
+
+      if (Array.isArray(data.assumptions) && data.assumptions.length > 0) {
+        data.assumptions.forEach((note) => {
+          const p = document.createElement("p");
+          p.textContent = note;
+          assumptionsEl.appendChild(p);
+        });
+        assumptionsEl.classList.add("visible");
       }
 
       resultsEl.appendChild(renderCards("Restaurants", data.restaurants || [], "restaurant"));
