@@ -277,6 +277,10 @@
       <p><strong>Hosting:</strong> Render (free/Beginner tier), live at <a href="https://aj5063-fernweh.onrender.com" target="_blank" rel="noopener">aj5063-fernweh.onrender.com</a>.</p>
       <p><strong>Database:</strong> None — nothing is saved. Every trip request is processed in memory and discarded.</p>
       <p><strong>Security choices:</strong> The OpenRouter key stays on the server and is never sent to the browser. Requests are capped by a per-IP limit (10/minute) and a global limit (30/minute across all visitors) to bound cost from abuse, plus hard caps on input sizes. The OpenRouter key also has a $5 spending cap as a hard ceiling. Full write-up: <a href="https://github.com/building-with-ai-f26/aj5063-Fernweh/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>.</p>
+      <div class="image-frame">
+        <img src="posthog-live.png" alt="PostHog Activity view showing live events from the deployed Fernweh app, including suggestion_voted and button click events" />
+      </div>
+      <p class="meta">PostHog events from the live Render app (aj5063-fernweh.onrender.com), with session replay enabled.</p>
     </section>
 
     <!-- BUILD 4 TRACK A: OUTPUT QUALITY EVAL -->
