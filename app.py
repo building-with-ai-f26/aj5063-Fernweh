@@ -233,6 +233,24 @@ def add_maps_links(items, destination):
     return items
 
 
+def add_review_links(items, destination):
+    # Built entirely in code from the place name + destination, never from
+    # anything the AI writes, since a link has to be trustworthy even when
+    # the name it's built from might not be.
+    for item in items:
+        name = item.get("name", "")
+        google_query = urllib.parse.quote(f"{name} {destination} reviews")
+        item["google_url"] = f"https://www.google.com/search?q={google_query}"
+
+        yelp_desc = urllib.parse.quote(name)
+        yelp_loc = urllib.parse.quote(destination)
+        item["yelp_url"] = f"https://www.yelp.com/search?find_desc={yelp_desc}&find_loc={yelp_loc}"
+
+        tripadvisor_query = urllib.parse.quote(f"{name} {destination}")
+        item["tripadvisor_url"] = f"https://www.tripadvisor.com/Search?q={tripadvisor_query}"
+    return items
+
+
 def _extract_max_number(text):
     numbers = re.findall(r"\d+(?:\.\d+)?", str(text).replace(",", ""))
     if not numbers:
@@ -512,10 +530,18 @@ class Handler(BaseHTTPRequestHandler):
                 "plannable": True,
                 "assumptions": parsed.get("assumptions", []),
                 "restaurants": add_photos(
-                    add_maps_links(restaurants, trip["destination"]), "restaurant"
+                    add_review_links(
+                        add_maps_links(restaurants, trip["destination"]),
+                        trip["destination"],
+                    ),
+                    "restaurant",
                 ),
                 "activities": add_photos(
-                    add_maps_links(activities, trip["destination"]), "activity"
+                    add_review_links(
+                        add_maps_links(activities, trip["destination"]),
+                        trip["destination"],
+                    ),
+                    "activity",
                 ),
             },
         )

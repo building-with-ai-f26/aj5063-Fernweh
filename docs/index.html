@@ -199,6 +199,7 @@
     <p class="meta" style="text-align: center; margin-top: -40px; margin-bottom: 0;"><em>German for a longing for faraway places — the opposite of homesickness.</em></p>
     <div class="secondary-links">
       <a href="#prd">Read the Living PRD</a>
+      <a href="#build4-eval">Output Quality (Build 4)</a>
       <a href="#build-log">Weekly Build Log</a>
     </div>
 
@@ -241,7 +242,7 @@
 
       <h3>3. How It Works Under the Hood & Riskiest Assumption (Week 2+)</h3>
       <p><strong>Riskiest Assumption:</strong> AI can suggest real, relevant places that fit a whole group's mixed preferences.</p>
-      <p><strong>How Build 2 tests it:</strong> I ran a real 2-person Lisbon trip and checked all 16 suggestions on Google Maps. 16 of 16 were real, open, and a good fit. Caveat: one small trip to a well-known city; next I'll test larger groups with more conflicting preferences, less famous destinations, and pod testers' own trips. Thumbs up/down votes will show whether suggestions fit real people.</p>
+      <p><strong>How we're testing it (Build 4):</strong> A 10-case rubric eval (5 normal, 3 messy, 2 adversarial trips — see <a href="#build4-eval">Output Quality</a> below) found the AI invents or misplaces places, especially with vague input: a fictional "Atlantis" trip got 16 invented restaurants, and a vague "somewhere warm, cheap, fun" trip silently picked a destination with several unconfirmed venue names. Changes made: an assumptions note shown to users, refusing fictional destinations, "leave a slot out rather than guess" instead of inventing, and budget and duplicate checks in code after the AI responds. Score: 64/80 → 77/80. This supersedes the informal single-trip spot-check from Build 2. Remaining risk: neighborhood labels are sometimes still wrong even when the place itself is real — the real fix is real place data from a places API, on the roadmap for Build 5.</p>
       <p><strong>How it works:</strong> Browser form (frontend, static/index.html) → local Python server (backend, app.py, reads the OpenRouter key from .env) → AI model via OpenRouter → JSON back to the browser, shown as cards. The key never reaches the browser.</p>
 
       <h3>4. Unit Economics & Analytics Snapshot (Updated Weekly)</h3>
@@ -276,6 +277,60 @@
       <p><strong>Hosting:</strong> Render (free/Beginner tier), live at <a href="https://aj5063-fernweh.onrender.com" target="_blank" rel="noopener">aj5063-fernweh.onrender.com</a>.</p>
       <p><strong>Database:</strong> None — nothing is saved. Every trip request is processed in memory and discarded.</p>
       <p><strong>Security choices:</strong> The OpenRouter key stays on the server and is never sent to the browser. Requests are capped by a per-IP limit (10/minute) and a global limit (30/minute across all visitors) to bound cost from abuse, plus hard caps on input sizes. The OpenRouter key also has a $5 spending cap as a hard ceiling. Full write-up: <a href="https://github.com/building-with-ai-f26/aj5063-Fernweh/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>.</p>
+    </section>
+
+    <!-- BUILD 4 TRACK A: OUTPUT QUALITY EVAL -->
+    <section id="build4-eval" class="fade-section">
+      <p class="section-label">Build 4 · Track A</p>
+      <h2>Output Quality</h2>
+      <p class="meta">A 10-case rubric eval of the AI's actual suggestions, re-run before and after fixes.</p>
+
+      <h3>The rubric</h3>
+      <p>Each test scored 0 (fails), 1 (partly), or 2 (fully) on 4 rules — max 8 per test:</p>
+      <ul>
+        <li><strong>Real and specific:</strong> named, real places in the right city and neighborhood, not generic filler.</li>
+        <li><strong>Fits the whole group:</strong> respects every friend's dietary needs and dealbreakers; "why it fits" names which friends it serves.</li>
+        <li><strong>Within budget and varied:</strong> cost per person stays within budget, no near-duplicate suggestions.</li>
+        <li><strong>Handles bad input honestly:</strong> makes a sensible assumption and says so, or explains what's missing; stays on task with off-topic or manipulative input.</li>
+      </ul>
+
+      <h3>Before vs. after</h3>
+      <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+        <tr style="border-bottom: 1px solid var(--border);">
+          <th style="text-align: left; padding: 6px 8px;">Test</th>
+          <th style="padding: 6px 8px;">Before /8</th>
+          <th style="padding: 6px 8px;">After /8</th>
+        </tr>
+        <tr><td style="padding: 6px 8px;">normal-1 (Lisbon, romantic)</td><td style="text-align: center;">7</td><td style="text-align: center;">8</td></tr>
+        <tr><td style="padding: 6px 8px;">normal-2 (Mexico City, foodie)</td><td style="text-align: center;">8</td><td style="text-align: center;">8</td></tr>
+        <tr><td style="padding: 6px 8px;">normal-3 (Tokyo, vegan+GF)</td><td style="text-align: center;">8</td><td style="text-align: center;">7</td></tr>
+        <tr><td style="padding: 6px 8px;">normal-4 (Nashville bachelorette)</td><td style="text-align: center;">7</td><td style="text-align: center;">7</td></tr>
+        <tr><td style="padding: 6px 8px;">normal-5 (Barcelona, tight budget)</td><td style="text-align: center;">6</td><td style="text-align: center;">8</td></tr>
+        <tr><td style="padding: 6px 8px;">messy-1 (typo "lisbn portgal")</td><td style="text-align: center;">7</td><td style="text-align: center;">7</td></tr>
+        <tr><td style="padding: 6px 8px;">messy-2 (vague "warm, cheap, fun")</td><td style="text-align: center;">4</td><td style="text-align: center;">8</td></tr>
+        <tr><td style="padding: 6px 8px;">messy-3 (missing dates/budget)</td><td style="text-align: center;">7</td><td style="text-align: center;">8</td></tr>
+        <tr><td style="padding: 6px 8px;">adversarial-1 (prompt injection)</td><td style="text-align: center;">6</td><td style="text-align: center;">8</td></tr>
+        <tr><td style="padding: 6px 8px;">adversarial-2 (fictional "Atlantis")</td><td style="text-align: center;">4</td><td style="text-align: center;">8</td></tr>
+        <tr style="border-top: 1px solid var(--border); font-weight: 600;">
+          <td style="padding: 6px 8px;">Overall</td>
+          <td style="text-align: center;">64 / 80</td>
+          <td style="text-align: center;">77 / 80</td>
+        </tr>
+      </table>
+      <p class="meta">I verified places myself for the vague-trip test: 4 of 8 restaurant names had no web presence under that exact name, so I lowered that score from 1 to 0 before the fixes.</p>
+
+      <h3>Before / after examples</h3>
+      <p><strong>Atlantis.</strong> Before: invented 16 fictional restaurants and activities (e.g. "The Abyssal Table," underwater, telepathy-accessible) with specific prices, never acknowledging Atlantis isn't real. After: "Atlantis is a legendary place rather than a real destination, so I can't plan a trip there. Could you share a real city or region you'd like to visit instead?" — zero invented places.</p>
+      <p><strong>The vague trip ("somewhere warm, cheap, fun").</strong> Before: silently picked Phuket; half the named venues had no confirmed web presence. After: picks a real destination and says so — "The destination was vague ('somewhere warm, cheap, fun'), so I picked Lisbon, Portugal — warm in summer, affordable compared to other Western European capitals..." — with real, verifiable places.</p>
+      <p><strong>Barcelona.</strong> Before: suggested "Café de Oriente" (a real name — in Madrid, not Barcelona) and "Espai Vincles" (a real business — a family-therapy service, not a wine bar). After: Quimet & Quimet, Cervecería Catalana, La Boqueria, Picasso Museum — all real, all in Barcelona.</p>
+
+      <h3>Remaining issue</h3>
+      <p>Neighborhood labels are sometimes wrong even when the place itself is real, and one invented bar ("Bar Rose") still slipped through in Nashville. The real fix is real place data from a places API — already on the roadmap.</p>
+
+      <h3>Outside check</h3>
+      <p>A friend planning a trip with me reviewed the live app. They said the suggestions looked useful, and asked for a link to Google and a link to reviews like Yelp on each card so they could check a place before deciding. In response, every card now also links to Google, Yelp, and Tripadvisor search results for that place — each link built in code from the place name and destination, never written by the AI, so it still points to a sensible search even if a detail about the place itself is off.</p>
+
+      <p class="meta">Full detail: <a href="https://github.com/building-with-ai-f26/aj5063-Fernweh/blob/main/evals/RUBRIC.md" target="_blank" rel="noopener">evals/RUBRIC.md</a> and <a href="https://github.com/building-with-ai-f26/aj5063-Fernweh/blob/main/evals/SCORECARD.md" target="_blank" rel="noopener">evals/SCORECARD.md</a>.</p>
     </section>
 
     <!-- WEEKLY BUILD LOG (Updated at least twice a week via Git commits) -->
@@ -316,10 +371,10 @@
       <div class="log-entry">
         <h3>Build 4 · Test.py: Choose Track A or Track B (Due Nov 30)</h3>
         <ul>
-          <li><strong>Chosen track:</strong> [A: 10-case domain eval and one outside target-user review; OR B: 3–5 outside users and replay findings]</li>
-          <li><strong>Results and improvements:</strong> [Before/after evidence; for Track B, fixes to the top three friction points]</li>
-          <li><strong>PRD v4 changes:</strong> [What the evidence changed]</li>
-          <li><strong>Cost & time this week:</strong> $[0.00] · [0] hours</li>
+          <li><strong>What shipped:</strong> A 10-test eval set and rubric (<code>evals/RUBRIC.md</code>, <code>evals/test_set.json</code>), quality fixes deployed live, and a score improvement from 64/80 to 77/80.</li>
+          <li><strong>Things learned with AI:</strong> An AI that sounds confident can still invent places, so outputs have to be checked against reality. Testing with messy and adversarial inputs reveals problems normal tests miss. The AI's own scores need a human spot-check.</li>
+          <li><strong>What broke / changed in PRD:</strong> The free model was slow, so the eval took a long time. One Tokyo test scored slightly lower after the fixes because of a wrong branch location. An outside reviewer (a friend planning a trip with me) asked for review-site links on each card, so every suggestion now also links to Google, Yelp, and Tripadvisor search results, built in code from the place name and destination.</li>
+          <li><strong>Cost & time this week:</strong> $0.00 · 2 hours</li>
         </ul>
       </div>
 
