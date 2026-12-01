@@ -597,7 +597,7 @@
 
     <div class="form-step" data-step="3">
       <fieldset>
-        <legend>Your Friends (2–6)</legend>
+        <legend>Your Friends (2–12)</legend>
         <div id="friends"></div>
         <div class="friend-controls">
           <button type="button" id="add-friend">+ Add friend</button>
@@ -638,7 +638,7 @@
   const friendsContainer = document.getElementById("friends");
   const friendCountLabel = document.getElementById("friend-count-label");
   const MIN_FRIENDS = 2;
-  const MAX_FRIENDS = 6;
+  const MAX_FRIENDS = 12;
 
   function friendBlocks() {
     return friendsContainer.querySelectorAll(".friend-block");
@@ -649,7 +649,7 @@
       block.querySelector("strong").textContent = "Friend " + (i + 1);
     });
     const count = friendBlocks().length;
-    friendCountLabel.textContent = count + " / " + MAX_FRIENDS + " friends";
+    friendCountLabel.textContent = count + " friends (up to " + MAX_FRIENDS + ")";
     document.getElementById("add-friend").disabled = count >= MAX_FRIENDS;
     document.getElementById("remove-friend").disabled = count <= MIN_FRIENDS;
   }

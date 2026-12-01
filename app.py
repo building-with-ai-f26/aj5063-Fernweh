@@ -510,8 +510,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
         friends = trip["friends"]
-        if not isinstance(friends, list) or not (2 <= len(friends) <= 6):
-            self._send_json(400, {"error": "Enter between 2 and 6 friend profiles."})
+        if not isinstance(friends, list) or not (2 <= len(friends) <= 12):
+            self._send_json(400, {"error": "Enter between 2 and 12 friend profiles."})
             return
         if not all(isinstance(f, str) for f in friends):
             self._send_json(400, {"error": "Each friend profile must be text."})
