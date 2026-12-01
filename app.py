@@ -54,6 +54,10 @@ CATEGORIES = [
     "walking tour", "museum", "viewpoint", "nightlife", "cooking class", "beach",
 ]
 
+STAY_CATEGORIES = [
+    "boutique hotel", "luxury hotel", "budget hotel", "aparthotel", "guesthouse", "resort",
+]
+
 SYSTEM_PROMPT = """You are Fernweh, a virtual travel agent for friend groups. You are given \
 trip details (destination, dates, group size, budget, vibe) and a short profile from each \
 friend in the group (budget comfort, food preferences/restrictions, activity interests, \
@@ -102,9 +106,16 @@ Vary the suggestions: no more than 2 suggestions of the same category in each li
 example no more than 2 museums, no more than 2 tapas places), and avoid near-duplicate \
 experiences (for example two fado shows, two near-identical viewpoints).
 
-Every suggestion must also include a "category" field: exactly one of these 12 values, \
-whichever best matches the suggestion: """ + ", ".join(CATEGORIES) + """. This is used to \
-pick a representative stock photo, so choose the closest match even if imperfect.
+Every restaurant/activity suggestion must also include a "category" field: exactly one of \
+these 12 values, whichever best matches the suggestion: """ + ", ".join(CATEGORIES) + """. \
+This is used to pick a representative stock photo, so choose the closest match even if \
+imperfect.
+
+Also suggest up to 4 real, well-known stays (hotels, aparthotels, guesthouses, or resorts) in \
+the destination that would suit the group, following the same REAL PLACES ONLY rule above — \
+leave a slot out rather than guess. Stays use "cost_per_person_per_night" instead of \
+"cost_per_person": a realistic nightly rate per person in USD. Every stay must also include a \
+"category" field: exactly one of these 6 values: """ + ", ".join(STAY_CATEGORIES) + """.
 
 Respond with ONLY a single JSON object, no markdown code fences, no commentary, matching \
 exactly this shape:
@@ -119,6 +130,10 @@ exactly this shape:
   "activities": [
     {"name": "...", "neighborhood": "...", "price_level": "$ to $$$$", "why_fits": "one sentence referencing specific profile details", "cost_per_person": "...", "category": "one of the 12 categories above"},
     ... up to 8 items, fewer is fine
+  ],
+  "stays": [
+    {"name": "...", "neighborhood": "...", "price_level": "$ to $$$$", "why_fits": "one sentence referencing specific profile details", "cost_per_person_per_night": "...", "category": "one of the 6 stay categories above"},
+    ... up to 4 items, fewer is fine
   ]
 }
 
@@ -129,7 +144,8 @@ If the destination is not plannable, respond instead with exactly:
   "message": "a short, kind explanation asking for a real destination",
   "assumptions": [],
   "restaurants": [],
-  "activities": []
+  "activities": [],
+  "stays": []
 }"""
 
 
@@ -363,6 +379,52 @@ def add_photos(items, item_type):
     return items
 
 
+# Curated, verified-loadable Unsplash photos, one per stay category.
+STAY_PHOTOS = {
+    "boutique hotel": {
+        "url": "https://images.unsplash.com/photo-1557127275-f8b5ba93e24e?fm=jpg&q=70&w=1200&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D",
+        "credit_name": "Erick Palacio",
+        "credit_url": "https://unsplash.com/photos/two-pillows-on-bed-_B9J6abAHPA",
+    },
+    "luxury hotel": {
+        "url": "https://images.unsplash.com/photo-1777180249046-abf7d640e0d9?fm=jpg&q=70&w=1200&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D",
+        "credit_name": "Dynamic Hong Kong",
+        "credit_url": "https://unsplash.com/photos/luxury-hotel-room-with-city-view-and-bathtub-Yo-OcToq2XE",
+    },
+    "budget hotel": {
+        "url": "https://images.unsplash.com/photo-1723729544758-dd3142bc7df5?fm=jpg&q=70&w=1200&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D",
+        "credit_name": "Tristan Ruark",
+        "credit_url": "https://unsplash.com/photos/a-hotel-room-with-two-beds-and-a-night-stand-U8836oZpXAI",
+    },
+    "aparthotel": {
+        "url": "https://images.unsplash.com/photo-1742490382029-98357c08f3cd?fm=jpg&q=70&w=1200&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D",
+        "credit_name": "대규 배",
+        "credit_url": "https://unsplash.com/photos/modern-apartment-interior-with-kitchen-and-living-space-xrnNNnq6djg",
+    },
+    "guesthouse": {
+        "url": "https://images.unsplash.com/photo-1702255489644-392758161f1f?fm=jpg&q=70&w=1200&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D",
+        "credit_name": "Wes Hicks",
+        "credit_url": "https://unsplash.com/photos/a-hotel-room-with-a-bed-chair-and-window-T6WRDVQBn8M",
+    },
+    "resort": {
+        "url": "https://images.unsplash.com/photo-1700457551715-1a841c35c0f3?fm=jpg&q=70&w=1200&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D",
+        "credit_name": "Greg Bulla",
+        "credit_url": "https://unsplash.com/photos/a-beach-resort-with-a-pool-and-palm-trees-sU0sdlOM1Fc",
+    },
+}
+
+
+def add_stay_photos(items):
+    fallback = STAY_PHOTOS["boutique hotel"]
+    for item in items:
+        category = str(item.get("category", "")).strip().lower()
+        photo = STAY_PHOTOS.get(category, fallback)
+        item["photo_url"] = photo["url"]
+        item["photo_credit_name"] = photo["credit_name"]
+        item["photo_credit_url"] = photo["credit_url"]
+    return items
+
+
 class Handler(BaseHTTPRequestHandler):
     # Avoid leaking the exact Python/http.server version to the world.
     def version_string(self):
@@ -513,6 +575,7 @@ class Handler(BaseHTTPRequestHandler):
                     "assumptions": [],
                     "restaurants": [],
                     "activities": [],
+                    "stays": [],
                 },
             )
             return
@@ -523,6 +586,10 @@ class Handler(BaseHTTPRequestHandler):
         activities = dedupe_by_name(
             filter_over_budget(parsed.get("activities", []), trip.get("budget", ""))
         )
+        # Stays are priced per night, not per trip, so the total-trip budget
+        # filter doesn't apply here without knowing the number of nights —
+        # that reconciliation is deferred to the budget fairness check.
+        stays = dedupe_by_name(parsed.get("stays", []))
 
         self._send_json(
             200,
@@ -542,6 +609,12 @@ class Handler(BaseHTTPRequestHandler):
                         trip["destination"],
                     ),
                     "activity",
+                ),
+                "stays": add_stay_photos(
+                    add_review_links(
+                        add_maps_links(stays, trip["destination"]),
+                        trip["destination"],
+                    )
                 ),
             },
         )

@@ -954,7 +954,13 @@
       card.querySelector(".neighborhood").textContent = item.neighborhood || "";
       card.querySelector(".price").textContent = item.price_level || "";
       card.querySelector(".why").textContent = item.why_fits || "";
-      card.querySelector(".cost").textContent = "Rough cost per person: " + (item.cost_per_person || "unknown");
+      if (type === "stay") {
+        card.querySelector(".cost").textContent =
+          "Rough cost per person, per night: " + (item.cost_per_person_per_night || "unknown");
+      } else {
+        card.querySelector(".cost").textContent =
+          "Rough cost per person: " + (item.cost_per_person || "unknown");
+      }
       card.querySelector(".maps-link").href = item.maps_url || "#";
       card.querySelector(".google-link").href = item.google_url || "#";
       card.querySelector(".yelp-link").href = item.yelp_url || "#";
@@ -1071,6 +1077,7 @@
         assumptionsEl.classList.add("visible");
       }
 
+      resultsEl.appendChild(renderCards("Stays", data.stays || [], "stay"));
       resultsEl.appendChild(renderCards("Restaurants", data.restaurants || [], "restaurant"));
       resultsEl.appendChild(renderCards("Activities", data.activities || [], "activity"));
     } catch (err) {
