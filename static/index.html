@@ -164,6 +164,28 @@
 
   button { font-family: 'Inter', sans-serif; cursor: pointer; }
   button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .checkbox-group { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+  .checkbox-option {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: normal;
+    color: var(--ink);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 6px 14px;
+    cursor: pointer;
+  }
+  .checkbox-option input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .checkbox-option:has(input:checked) {
+    background: var(--ivory-deep);
+    border-color: var(--brass);
+    color: var(--brass-dark);
+    font-weight: 600;
+  }
   .friend-controls { display: flex; gap: 10px; align-items: center; margin-top: 18px; flex-wrap: wrap; }
   #add-friend, #remove-friend {
     font-size: 11px;
@@ -632,16 +654,94 @@
     document.getElementById("remove-friend").disabled = count <= MIN_FRIENDS;
   }
 
+  const DIETARY_OPTIONS = [
+    ["vegetarian", "Vegetarian"],
+    ["vegan", "Vegan"],
+    ["gluten-free", "Gluten-free"],
+    ["dairy-free", "Dairy-free"],
+    ["nut allergy", "Nut allergy"],
+    ["halal", "Halal"],
+    ["kosher", "Kosher"],
+  ];
+  const INTEREST_OPTIONS = [
+    ["foodie", "Foodie"],
+    ["nightlife", "Nightlife"],
+    ["museums and culture", "Museums &amp; culture"],
+    ["nature and outdoors", "Nature &amp; outdoors"],
+    ["shopping", "Shopping"],
+    ["relaxation and spa", "Relaxation &amp; spa"],
+    ["history and architecture", "History &amp; architecture"],
+    ["live music", "Live music"],
+  ];
+
+  function checkboxGroupHtml(groupClass, options) {
+    return (
+      '<div class="checkbox-group ' + groupClass + '">' +
+      options
+        .map(
+          ([value, label]) =>
+            '<label class="checkbox-option"><input type="checkbox" value="' +
+            value +
+            '" /> ' +
+            label +
+            "</label>"
+        )
+        .join("") +
+      "</div>"
+    );
+  }
+
   function addFriend() {
     if (friendBlocks().length >= MAX_FRIENDS) return;
     const div = document.createElement("div");
     div.className = "friend-block";
     div.innerHTML =
       '<div class="friend-header"><strong></strong></div>' +
-      '<label>Budget comfort, food preferences/restrictions, activity interests, energy level, dealbreakers</label>' +
-      '<textarea class="friend-profile" placeholder="e.g. mid-range budget, vegetarian, loves hiking, high energy, no late nights"></textarea>';
+      '<label>Budget comfort</label>' +
+      '<select class="friend-budget">' +
+      '<option value="tight budget">Tight budget</option>' +
+      '<option value="mid-range budget" selected>Mid-range budget</option>' +
+      '<option value="flexible/higher budget">Flexible / higher budget</option>' +
+      '</select>' +
+      '<label>Dietary needs</label>' +
+      checkboxGroupHtml("friend-dietary", DIETARY_OPTIONS) +
+      '<label>Interests</label>' +
+      checkboxGroupHtml("friend-interests", INTEREST_OPTIONS) +
+      '<label>Energy level</label>' +
+      '<select class="friend-energy">' +
+      '<option value="low">Low</option>' +
+      '<option value="medium" selected>Medium</option>' +
+      '<option value="high">High</option>' +
+      '</select>' +
+      '<label>Dealbreakers</label>' +
+      '<input type="text" class="friend-dealbreakers" placeholder="e.g. no early mornings, no shared rooms" />' +
+      '<label>Notes (optional)</label>' +
+      '<textarea class="friend-notes" placeholder="Anything else worth knowing?"></textarea>';
     friendsContainer.appendChild(div);
     renumberFriends();
+  }
+
+  function serializeFriendProfile(block) {
+    const budget = block.querySelector(".friend-budget").value;
+    const energy = block.querySelector(".friend-energy").value;
+    const dietary = Array.from(
+      block.querySelectorAll(".friend-dietary input:checked")
+    ).map((cb) => cb.value);
+    const interests = Array.from(
+      block.querySelectorAll(".friend-interests input:checked")
+    ).map((cb) => cb.value);
+    const dealbreakers = block.querySelector(".friend-dealbreakers").value.trim();
+    const notes = block.querySelector(".friend-notes").value.trim();
+
+    const parts = [
+      "Budget comfort: " + budget + ".",
+      "Dietary needs: " + (dietary.length ? dietary.join(", ") : "none specified") + ".",
+      "Interests: " + (interests.length ? interests.join(", ") : "none specified") + ".",
+      "Energy level: " + energy + ".",
+      "Dealbreakers: " + (dealbreakers || "none") + ".",
+    ];
+    if (notes) parts.push("Notes: " + notes);
+    return parts.join(" ");
   }
 
   function removeFriend() {
@@ -673,10 +773,38 @@
     budget: "600",
     vibe: "relaxed foodie",
     friends: [
-      "Mid-range budget, loves seafood, wants chill days, no dealbreakers",
-      "Tighter budget, vegetarian, high energy, wants a hike, dealbreaker: no loud clubs",
-      "Flexible budget, loves wine bars and fancy dinners, medium energy, wants one swanky night out",
-      "Tight budget, night owl, loves live music, dealbreaker: no early mornings",
+      {
+        budget: "mid-range budget",
+        dietary: [],
+        interests: ["foodie", "relaxation and spa"],
+        energy: "medium",
+        dealbreakers: "",
+        notes: "Loves seafood, wants chill days",
+      },
+      {
+        budget: "tight budget",
+        dietary: ["vegetarian"],
+        interests: ["nature and outdoors"],
+        energy: "high",
+        dealbreakers: "No loud clubs",
+        notes: "Wants a hike",
+      },
+      {
+        budget: "flexible/higher budget",
+        dietary: [],
+        interests: ["foodie", "nightlife"],
+        energy: "medium",
+        dealbreakers: "",
+        notes: "Wants one swanky night out",
+      },
+      {
+        budget: "tight budget",
+        dietary: [],
+        interests: ["nightlife", "live music"],
+        energy: "high",
+        dealbreakers: "No early mornings",
+        notes: "Night owl, loves live music",
+      },
     ],
   };
 
@@ -691,8 +819,18 @@
 
     while (friendBlocks().length > 0) friendBlocks()[0].remove();
     EXAMPLE_TRIP.friends.forEach(() => addFriend());
-    document.querySelectorAll(".friend-profile").forEach((textarea, i) => {
-      textarea.value = EXAMPLE_TRIP.friends[i];
+    friendBlocks().forEach((block, i) => {
+      const f = EXAMPLE_TRIP.friends[i];
+      block.querySelector(".friend-budget").value = f.budget;
+      block.querySelector(".friend-energy").value = f.energy;
+      block.querySelectorAll(".friend-dietary input").forEach((cb) => {
+        cb.checked = f.dietary.includes(cb.value);
+      });
+      block.querySelectorAll(".friend-interests input").forEach((cb) => {
+        cb.checked = f.interests.includes(cb.value);
+      });
+      block.querySelector(".friend-dealbreakers").value = f.dealbreakers;
+      block.querySelector(".friend-notes").value = f.notes;
     });
 
     showStep(1);
@@ -889,8 +1027,8 @@
     statusEl.textContent = "Planning your trip…";
     submitBtn.disabled = true;
 
-    const friends = Array.from(document.querySelectorAll(".friend-profile"))
-      .map((t) => t.value.trim())
+    const friends = Array.from(friendsContainer.querySelectorAll(".friend-block"))
+      .map((block) => serializeFriendProfile(block))
       .filter((v) => v.length > 0);
 
     const payload = {
