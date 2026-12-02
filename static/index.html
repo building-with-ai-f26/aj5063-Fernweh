@@ -631,9 +631,13 @@
             <input type="number" id="group_size" min="1" required />
           </div>
           <div>
-            <label for="budget">Budget per person (USD)</label>
-            <input type="number" id="budget" min="0" step="1" required />
-            <p class="field-hint">For the whole trip, not including flights.</p>
+            <label for="budget_min">Budget per person, min (USD)</label>
+            <input type="number" id="budget_min" min="0" step="1" required />
+          </div>
+          <div>
+            <label for="budget_max">Budget per person, max (USD)</label>
+            <input type="number" id="budget_max" min="0" step="1" required />
+            <p class="field-hint">Whole trip, per person, not including flights.</p>
           </div>
           <div>
             <label for="vibe">Vibe</label>
@@ -750,12 +754,8 @@
     div.className = "friend-block";
     div.innerHTML =
       '<div class="friend-header"><strong></strong></div>' +
-      '<label>Budget comfort</label>' +
-      '<select class="friend-budget">' +
-      '<option value="tight budget">Tight budget</option>' +
-      '<option value="mid-range budget" selected>Mid-range budget</option>' +
-      '<option value="flexible/higher budget">Flexible / higher budget</option>' +
-      '</select>' +
+      '<label>Most I\'d spend on this trip (USD, excluding flights)</label>' +
+      '<input type="number" class="friend-budget-max" min="0" step="1" placeholder="e.g. 600" />' +
       '<label>Dietary needs</label>' +
       checkboxGroupHtml("friend-dietary", DIETARY_OPTIONS) +
       '<label>Interests</label>' +
@@ -775,7 +775,7 @@
   }
 
   function serializeFriendProfile(block) {
-    const budget = block.querySelector(".friend-budget").value;
+    const budgetMax = block.querySelector(".friend-budget-max").value;
     const energy = block.querySelector(".friend-energy").value;
     const dietary = Array.from(
       block.querySelectorAll(".friend-dietary input:checked")
@@ -787,7 +787,8 @@
     const notes = block.querySelector(".friend-notes").value.trim();
 
     const parts = [
-      "Budget comfort: " + budget + ".",
+      "Most this friend would spend on the trip: " +
+        (budgetMax ? "$" + budgetMax + " USD, excluding flights" : "not specified") + ".",
       "Dietary needs: " + (dietary.length ? dietary.join(", ") : "none specified") + ".",
       "Interests: " + (interests.length ? interests.join(", ") : "none specified") + ".",
       "Energy level: " + energy + ".",
@@ -823,11 +824,12 @@
     start_date: "2026-03-12",
     end_date: "2026-03-16",
     group_size: "4",
-    budget: "600",
+    budget_min: "400",
+    budget_max: "800",
     vibe: "relaxed foodie",
     friends: [
       {
-        budget: "mid-range budget",
+        budgetMax: "500",
         dietary: [],
         interests: ["foodie", "relaxation and spa"],
         energy: "medium",
@@ -835,7 +837,7 @@
         notes: "Loves seafood, wants chill days",
       },
       {
-        budget: "tight budget",
+        budgetMax: "350",
         dietary: ["vegetarian"],
         interests: ["nature and outdoors"],
         energy: "high",
@@ -843,7 +845,7 @@
         notes: "Wants a hike",
       },
       {
-        budget: "flexible/higher budget",
+        budgetMax: "800",
         dietary: [],
         interests: ["foodie", "nightlife"],
         energy: "medium",
@@ -851,7 +853,7 @@
         notes: "Wants one swanky night out",
       },
       {
-        budget: "tight budget",
+        budgetMax: "400",
         dietary: [],
         interests: ["nightlife", "live music"],
         energy: "high",
@@ -867,14 +869,15 @@
     document.getElementById("end_date").value = EXAMPLE_TRIP.end_date;
     endDateInput.min = EXAMPLE_TRIP.start_date;
     document.getElementById("group_size").value = EXAMPLE_TRIP.group_size;
-    document.getElementById("budget").value = EXAMPLE_TRIP.budget;
+    document.getElementById("budget_min").value = EXAMPLE_TRIP.budget_min;
+    document.getElementById("budget_max").value = EXAMPLE_TRIP.budget_max;
     document.getElementById("vibe").value = EXAMPLE_TRIP.vibe;
 
     while (friendBlocks().length > 0) friendBlocks()[0].remove();
     EXAMPLE_TRIP.friends.forEach(() => addFriend());
     friendBlocks().forEach((block, i) => {
       const f = EXAMPLE_TRIP.friends[i];
-      block.querySelector(".friend-budget").value = f.budget;
+      block.querySelector(".friend-budget-max").value = f.budgetMax;
       block.querySelector(".friend-energy").value = f.energy;
       block.querySelectorAll(".friend-dietary input").forEach((cb) => {
         cb.checked = f.dietary.includes(cb.value);
@@ -902,11 +905,12 @@
     const sd = document.getElementById("start_date").value || "—";
     const ed = document.getElementById("end_date").value || "—";
     const gs = document.getElementById("group_size").value || "—";
-    const bud = document.getElementById("budget").value || "—";
+    const budMin = document.getElementById("budget_min").value || "—";
+    const budMax = document.getElementById("budget_max").value || "—";
     const vibe = document.getElementById("vibe").value || "—";
     const friendCount = friendBlocks().length;
     el.textContent =
-      dest + " · " + sd + " to " + ed + " · " + gs + " people · $" + bud + "/person · " +
+      dest + " · " + sd + " to " + ed + " · " + gs + " people · $" + budMin + "–$" + budMax + "/person · " +
       vibe + " · " + friendCount + " friend profiles";
   }
 
@@ -1183,7 +1187,8 @@
       destination: document.getElementById("destination").value.trim(),
       dates: startDate + " to " + endDate,
       group_size: document.getElementById("group_size").value.trim(),
-      budget: document.getElementById("budget").value.trim(),
+      budget_min: document.getElementById("budget_min").value.trim(),
+      budget_max: document.getElementById("budget_max").value.trim(),
       vibe: document.getElementById("vibe").value.trim(),
       friends: friends,
     };

@@ -60,13 +60,16 @@ STAY_CATEGORIES = [
 
 SYSTEM_PROMPT = """You are Fernweh, a virtual travel agent for friend groups. You are given \
 trip details (destination, dates, group size, budget, vibe) and a short profile from each \
-friend in the group (budget comfort, food preferences/restrictions, activity interests, \
-energy level, dealbreakers).
+friend in the group (the most they'd personally spend on the trip, food preferences/\
+restrictions, activity interests, energy level, dealbreakers).
 
-The budget given is a TOTAL PER-PERSON amount for the whole trip, in USD, not including \
-flights. It is not a per-meal or per-day amount. Every suggestion's cost_per_person must be \
-a realistic amount that fits within that total per-person budget on its own — never suggest \
-something whose cost per person alone would exceed the group's stated budget.
+The group's budget is a MIN-MAX RANGE, per person, for the whole trip, in USD, not including \
+flights. It is not a per-meal or per-day amount. Treat the top of that range as a hard \
+ceiling: every suggestion's cost_per_person must be a realistic amount that fits within it on \
+its own — never suggest something whose cost per person alone would exceed the group's stated \
+maximum. Where you can, favor suggestions that spread across the range (some closer to the \
+minimum, not everything clustered at the maximum), since individual friends may be closer to \
+one end or the other.
 
 FIRST, decide whether this destination can actually be planned:
 - If it is fictional, impossible, or not a real place (for example "Atlantis", "Narnia", \
@@ -200,8 +203,8 @@ def build_user_content(trip):
         f"Destination: {trip['destination']}",
         f"Dates: {trip['dates']}",
         f"Group size: {trip['group_size']}",
-        f"Budget: ${trip['budget']} per person, total for the whole trip, "
-        "not including flights",
+        f"Budget: ${trip['budget_min']}–${trip['budget_max']} per person, total for "
+        "the whole trip, not including flights",
         f"Vibe: {trip['vibe']}",
         "",
         "Friend profiles:",
@@ -488,13 +491,15 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(400, {"error": "Could not read the form data sent."})
             return
 
-        required = ["destination", "dates", "group_size", "budget", "vibe", "friends"]
+        required = [
+            "destination", "dates", "group_size", "budget_min", "budget_max", "vibe", "friends",
+        ]
         missing = [k for k in required if not trip.get(k)]
         if missing:
             self._send_json(400, {"error": f"Missing fields: {', '.join(missing)}"})
             return
 
-        for field in ("destination", "dates", "group_size", "budget", "vibe"):
+        for field in ("destination", "dates", "group_size", "budget_min", "budget_max", "vibe"):
             value = trip[field]
             if not isinstance(value, str):
                 self._send_json(
@@ -508,6 +513,18 @@ class Handler(BaseHTTPRequestHandler):
                               f"(max {MAX_TEXT_FIELD_LENGTH} characters)."},
                 )
                 return
+
+        budget_min_value = _extract_max_number(trip["budget_min"])
+        budget_max_value = _extract_max_number(trip["budget_max"])
+        if (
+            budget_min_value is not None
+            and budget_max_value is not None
+            and budget_min_value > budget_max_value
+        ):
+            self._send_json(
+                400, {"error": "Budget min can't be more than budget max."}
+            )
+            return
 
         friends = trip["friends"]
         if not isinstance(friends, list) or not (2 <= len(friends) <= 12):
@@ -580,11 +597,14 @@ class Handler(BaseHTTPRequestHandler):
             )
             return
 
+        # The group's budget is now a min-max range; the existing per-item
+        # ceiling check uses the top of that range (budget_max) as the hard
+        # cap, same mechanism as before.
         restaurants = dedupe_by_name(
-            filter_over_budget(parsed.get("restaurants", []), trip.get("budget", ""))
+            filter_over_budget(parsed.get("restaurants", []), trip.get("budget_max", ""))
         )
         activities = dedupe_by_name(
-            filter_over_budget(parsed.get("activities", []), trip.get("budget", ""))
+            filter_over_budget(parsed.get("activities", []), trip.get("budget_max", ""))
         )
         # Stays are priced per night, not per trip, so the total-trip budget
         # filter doesn't apply here without knowing the number of nights —
