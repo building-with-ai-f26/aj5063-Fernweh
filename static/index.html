@@ -383,6 +383,54 @@
     background: #fff;
   }
   .vote-btn.active { background: var(--ivory-deep); border-color: var(--brass); }
+  .vote-btn.veto-btn { font-size: 12px; font-weight: 600; }
+  .vote-btn.veto-btn.active { background: var(--brass); border-color: var(--brass); color: #fff; }
+  .veto-indicator {
+    display: none;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--brass-dark);
+    background: var(--ivory-deep);
+    border-radius: 2px;
+    padding: 4px 10px;
+    margin-top: 10px;
+  }
+  .veto-indicator.visible { display: inline-block; }
+
+  .voting-switcher {
+    display: none;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 18px 22px;
+    margin: 36px 0 0;
+  }
+  .voting-switcher.visible { display: flex; }
+  .voting-switcher label {
+    margin: 0;
+    display: inline;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .voting-switcher select {
+    width: auto;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    font-size: 14px;
+    font-family: 'Inter', sans-serif;
+    background: #fff;
+    color: var(--ink);
+  }
+  .veto-status { font-size: 12px; color: var(--muted); font-style: italic; }
 
   #next-up {
     margin-top: 60px;
@@ -626,6 +674,11 @@
   <div id="error"></div>
   <div id="plan-message" class="plan-message"></div>
   <div id="assumptions-note" class="assumptions-note"></div>
+  <div id="voting-switcher" class="voting-switcher">
+    <label for="voting-as-select">Voting as</label>
+    <select id="voting-as-select"></select>
+    <span class="veto-status" id="veto-status"></span>
+  </div>
   <div id="results"></div>
 
   <div id="next-up" class="fade-section">
@@ -915,6 +968,73 @@
   );
   document.querySelectorAll(".fade-section").forEach((el) => revealObserver.observe(el));
 
+  // --- Group voting: "Voting as" switcher + 1 veto per friend ---
+  // Single-device, no database yet: all of this lives in page memory and
+  // resets whenever a new trip is planned.
+  let currentFriendLabels = [];
+  let currentVotingAs = null;
+  const voteState = {}; // { "Friend 1": { "restaurant:Name": "up" | "down" } }
+  const vetoState = {}; // { "Friend 1": "restaurant:Name" | undefined }
+
+  function updateVetoStatus() {
+    const statusEl = document.getElementById("veto-status");
+    if (!currentVotingAs) {
+      statusEl.textContent = "";
+      return;
+    }
+    statusEl.textContent = vetoState[currentVotingAs] ? "Veto used" : "1 veto available";
+  }
+
+  function refreshCardVoteUI() {
+    updateVetoStatus();
+    document.querySelectorAll(".card").forEach((card) => {
+      const itemKey = card.dataset.itemKey;
+      const myVote = currentVotingAs && voteState[currentVotingAs]
+        ? voteState[currentVotingAs][itemKey]
+        : null;
+      card.querySelector(".vote-up").classList.toggle("active", myVote === "up");
+      card.querySelector(".vote-down").classList.toggle("active", myVote === "down");
+
+      const vetoBtn = card.querySelector(".veto-btn");
+      vetoBtn.classList.toggle("active", vetoState[currentVotingAs] === itemKey);
+
+      const vetoedBy = currentFriendLabels.find((friend) => vetoState[friend] === itemKey);
+      const indicator = card.querySelector(".veto-indicator");
+      if (vetoedBy) {
+        indicator.textContent = "Vetoed by " + vetoedBy;
+        indicator.classList.add("visible");
+      } else {
+        indicator.textContent = "";
+        indicator.classList.remove("visible");
+      }
+    });
+  }
+
+  function initVotingSwitcher(friendLabels) {
+    currentFriendLabels = friendLabels;
+    for (const key in voteState) delete voteState[key];
+    for (const key in vetoState) delete vetoState[key];
+
+    const select = document.getElementById("voting-as-select");
+    select.innerHTML = "";
+    friendLabels.forEach((label) => {
+      const opt = document.createElement("option");
+      opt.value = label;
+      opt.textContent = label;
+      select.appendChild(opt);
+    });
+    currentVotingAs = friendLabels[0] || null;
+    select.value = currentVotingAs;
+    document.getElementById("voting-switcher").classList.add("visible");
+    updateVetoStatus();
+  }
+
+  document.getElementById("voting-as-select").addEventListener("change", (e) => {
+    currentVotingAs = e.target.value;
+    if (window.posthog) posthog.capture("voting_as_switched", { friend: currentVotingAs });
+    refreshCardVoteUI();
+  });
+
   function renderCards(title, items, type) {
     const section = document.createElement("div");
     section.className = "results-section fade-section";
@@ -946,8 +1066,11 @@
         '<div class="vote-row">' +
         '<button type="button" class="vote-btn vote-up" aria-label="Thumbs up">👍</button>' +
         '<button type="button" class="vote-btn vote-down" aria-label="Thumbs down">👎</button>' +
+        '<button type="button" class="vote-btn veto-btn" aria-label="Veto as a dealbreaker">🚫 Veto</button>' +
         '</div>' +
+        '<p class="veto-indicator"></p>' +
         '<p class="photo-credit-line"></p>';
+      card.dataset.itemKey = type + ":" + (item.name || "unnamed-" + i);
       card.querySelector(".card-photo").src = item.photo_url || "";
       card.querySelector(".card-photo").alt = (item.name || "Suggestion") + " — representative photo";
       card.querySelector("h3").textContent = item.name || "Unnamed suggestion";
@@ -977,21 +1100,40 @@
         creditEl.appendChild(document.createTextNode(" on Unsplash"));
       }
 
-      const upBtn = card.querySelector(".vote-up");
-      const downBtn = card.querySelector(".vote-down");
-      function castVote(vote, activeBtn, otherBtn) {
-        activeBtn.classList.add("active");
-        otherBtn.classList.remove("active");
+      const itemKey = card.dataset.itemKey;
+
+      function recordVote(vote) {
+        if (!currentVotingAs) return;
+        if (!voteState[currentVotingAs]) voteState[currentVotingAs] = {};
+        voteState[currentVotingAs][itemKey] = vote;
         if (window.posthog) {
           posthog.capture("suggestion_voted", {
             place_name: item.name,
             type: type,
             vote: vote,
+            friend: currentVotingAs,
           });
         }
+        refreshCardVoteUI();
       }
-      upBtn.addEventListener("click", () => castVote("up", upBtn, downBtn));
-      downBtn.addEventListener("click", () => castVote("down", downBtn, upBtn));
+
+      function toggleVeto() {
+        if (!currentVotingAs) return;
+        const alreadyVetoedHere = vetoState[currentVotingAs] === itemKey;
+        vetoState[currentVotingAs] = alreadyVetoedHere ? undefined : itemKey;
+        if (!alreadyVetoedHere && window.posthog) {
+          posthog.capture("suggestion_vetoed", {
+            place_name: item.name,
+            type: type,
+            friend: currentVotingAs,
+          });
+        }
+        refreshCardVoteUI();
+      }
+
+      card.querySelector(".vote-up").addEventListener("click", () => recordVote("up"));
+      card.querySelector(".vote-down").addEventListener("click", () => recordVote("down"));
+      card.querySelector(".veto-btn").addEventListener("click", toggleVeto);
 
       grid.appendChild(card);
     });
@@ -1065,6 +1207,7 @@
         planMessageEl.textContent = data.message ||
           "That doesn't look like a real destination — could you share one we can actually plan a trip to?";
         planMessageEl.classList.add("visible");
+        document.getElementById("voting-switcher").classList.remove("visible");
         return;
       }
 
@@ -1077,9 +1220,12 @@
         assumptionsEl.classList.add("visible");
       }
 
+      initVotingSwitcher(friends.map((_, i) => "Friend " + (i + 1)));
+
       resultsEl.appendChild(renderCards("Stays", data.stays || [], "stay"));
       resultsEl.appendChild(renderCards("Restaurants", data.restaurants || [], "restaurant"));
       resultsEl.appendChild(renderCards("Activities", data.activities || [], "activity"));
+      refreshCardVoteUI();
     } catch (err) {
       statusEl.textContent = "";
       submitBtn.disabled = false;
