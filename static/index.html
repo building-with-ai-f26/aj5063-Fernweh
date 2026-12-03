@@ -398,6 +398,36 @@
     margin-top: 10px;
   }
   .veto-indicator.visible { display: inline-block; }
+  .status-badge {
+    display: none;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    border-radius: 2px;
+    padding: 3px 9px;
+    margin: 0 0 10px;
+  }
+  .status-badge.everyone-in { display: inline-block; background: var(--ivory-deep); color: var(--brass-dark); }
+  .status-badge.split { display: inline-block; background: #fff; border: 1px solid var(--border); color: var(--ink); }
+  .status-badge.pass { display: inline-block; background: var(--ink); color: #fff; }
+
+  .group-results { display: none; margin: 36px 0 0; }
+  .group-results.visible { display: block; }
+  .group-results h3 { margin: 0 0 14px; }
+  .group-results-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+  .group-results-column {
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    padding: 16px 18px;
+    background: var(--card);
+  }
+  .group-results-column h4 { font-size: 15px; margin: 0 0 10px; font-weight: 500; }
+  .group-results-column ul { list-style: none; margin: 0; padding: 0; font-size: 13px; color: var(--muted); }
+  .group-results-column li { padding: 5px 0; border-top: 1px solid var(--border); }
+  .group-results-column li:first-child { border-top: none; }
+  .group-results-empty { font-size: 13px; color: var(--muted); font-style: italic; margin: 0; }
+  .group-results-note { font-size: 12px; color: var(--muted); font-style: italic; margin: 14px 0 0; }
 
   .voting-switcher {
     display: none;
@@ -431,6 +461,22 @@
     color: var(--ink);
   }
   .veto-status { font-size: 12px; color: var(--muted); font-style: italic; }
+
+  .voting-progress-row {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    background: var(--ivory-deep);
+    border: 1px solid var(--border);
+    border-top: none;
+    border-radius: 0 0 2px 2px;
+    padding: 14px 22px;
+  }
+  .voting-progress-row.visible { display: flex; }
+  .voting-progress { margin: 0; font-size: 13px; color: var(--muted); font-style: italic; }
+  #reveal-results-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
   #next-up {
     margin-top: 60px;
@@ -683,7 +729,12 @@
     <select id="voting-as-select"></select>
     <span class="veto-status" id="veto-status"></span>
   </div>
+  <div id="voting-progress-row" class="voting-progress-row">
+    <p id="voting-progress" class="voting-progress"></p>
+    <button type="button" id="reveal-results-btn" class="btn-ghost" disabled>Reveal results</button>
+  </div>
   <div id="results"></div>
+  <div id="group-results" class="group-results"></div>
 
   <div id="next-up" class="fade-section">
     <h2>Next up</h2>
@@ -977,8 +1028,73 @@
   // resets whenever a new trip is planned.
   let currentFriendLabels = [];
   let currentVotingAs = null;
+  let resultsRevealed = false;
+  const REVEAL_THRESHOLD = 0.75;
   const voteState = {}; // { "Friend 1": { "restaurant:Name": "up" | "down" } }
   const vetoState = {}; // { "Friend 1": "restaurant:Name" | undefined }
+
+  // Blind voting: a friend only ever sees their own votes/vetoes until
+  // results are revealed, so nobody is influenced by seeing where the
+  // group already stands.
+  function friendHasDecided(friend, itemKey) {
+    return (
+      (voteState[friend] && itemKey in voteState[friend]) ||
+      vetoState[friend] === itemKey
+    );
+  }
+
+  function allItemKeys() {
+    return Array.from(document.querySelectorAll(".card")).map((c) => c.dataset.itemKey);
+  }
+
+  function computeFinishedFriends() {
+    const keys = allItemKeys();
+    if (keys.length === 0) return [];
+    return currentFriendLabels.filter((friend) =>
+      keys.every((key) => friendHasDecided(friend, key))
+    );
+  }
+
+  function revealResults(trigger) {
+    if (resultsRevealed) return;
+    resultsRevealed = true;
+    const finished = computeFinishedFriends();
+    if (window.posthog) {
+      posthog.capture("results_revealed", {
+        finished_count: finished.length,
+        total_friends: currentFriendLabels.length,
+        trigger: trigger,
+      });
+    }
+    document.getElementById("voting-progress-row").classList.remove("visible");
+    refreshCardVoteUI();
+  }
+
+  function updateVotingProgress() {
+    const row = document.getElementById("voting-progress-row");
+    if (resultsRevealed || currentFriendLabels.length === 0) {
+      row.classList.remove("visible");
+      return;
+    }
+    row.classList.add("visible");
+
+    const finished = computeFinishedFriends();
+    const total = currentFriendLabels.length;
+    document.getElementById("voting-progress").textContent =
+      finished.length + " of " + total + " friend" + (total === 1 ? "" : "s") +
+      " " + (finished.length === 1 ? "has" : "have") + " finished voting.";
+
+    const revealBtn = document.getElementById("reveal-results-btn");
+    revealBtn.disabled = allItemKeys().length === 0 || finished.length / total < REVEAL_THRESHOLD;
+
+    if (allItemKeys().length > 0 && finished.length === total) {
+      revealResults("auto");
+    }
+  }
+
+  document.getElementById("reveal-results-btn").addEventListener("click", () => {
+    revealResults("manual");
+  });
 
   function updateVetoStatus() {
     const statusEl = document.getElementById("veto-status");
@@ -987,6 +1103,96 @@
       return;
     }
     statusEl.textContent = vetoState[currentVotingAs] ? "Veto used" : "1 veto available";
+  }
+
+  // Everyone's In: all who voted on this item said up, no veto.
+  // Pass: any veto, OR everyone who voted said down.
+  // Split Decision: a real mix of up/down, no veto.
+  // Pending: nobody has voted on it yet.
+  function computeItemStatus(itemKey) {
+    const vetoedBy = currentFriendLabels.filter((friend) => vetoState[friend] === itemKey);
+    if (vetoedBy.length > 0) return "pass";
+
+    const voters = currentFriendLabels.filter(
+      (friend) => voteState[friend] && voteState[friend][itemKey]
+    );
+    if (voters.length === 0) return "pending";
+
+    const upCount = voters.filter((friend) => voteState[friend][itemKey] === "up").length;
+    if (upCount === voters.length) return "everyone-in";
+    if (upCount === 0) return "pass";
+    return "split";
+  }
+
+  const STATUS_LABELS = {
+    "everyone-in": "Everyone's In",
+    split: "Split Decision",
+    pass: "Pass",
+  };
+
+  function renderGroupResults() {
+    const container = document.getElementById("group-results");
+    const cards = document.querySelectorAll(".card");
+    if (!resultsRevealed || cards.length === 0) {
+      container.classList.remove("visible");
+      return;
+    }
+
+    const buckets = { "everyone-in": [], split: [], pass: [] };
+    let pendingCount = 0;
+    cards.forEach((card) => {
+      const status = computeItemStatus(card.dataset.itemKey);
+      if (status === "pending") {
+        pendingCount++;
+      } else {
+        buckets[status].push(card.querySelector("h3").textContent);
+      }
+    });
+
+    function renderColumn(title, items) {
+      const col = document.createElement("div");
+      col.className = "group-results-column";
+      const h4 = document.createElement("h4");
+      h4.textContent = title;
+      col.appendChild(h4);
+      if (items.length === 0) {
+        const p = document.createElement("p");
+        p.className = "group-results-empty";
+        p.textContent = "None yet";
+        col.appendChild(p);
+      } else {
+        const ul = document.createElement("ul");
+        items.forEach((name) => {
+          const li = document.createElement("li");
+          li.textContent = name;
+          ul.appendChild(li);
+        });
+        col.appendChild(ul);
+      }
+      return col;
+    }
+
+    container.innerHTML = "";
+    const heading = document.createElement("h3");
+    heading.textContent = "Group Results";
+    container.appendChild(heading);
+
+    const grid = document.createElement("div");
+    grid.className = "group-results-grid";
+    grid.appendChild(renderColumn("Everyone's In", buckets["everyone-in"]));
+    grid.appendChild(renderColumn("Split Decision", buckets.split));
+    grid.appendChild(renderColumn("Pass", buckets.pass));
+    container.appendChild(grid);
+
+    if (pendingCount > 0) {
+      const note = document.createElement("p");
+      note.className = "group-results-note";
+      note.textContent =
+        pendingCount + (pendingCount === 1 ? " card hasn't" : " cards haven't") + " been voted on yet.";
+      container.appendChild(note);
+    }
+
+    container.classList.add("visible");
   }
 
   function refreshCardVoteUI() {
@@ -1002,20 +1208,36 @@
       const vetoBtn = card.querySelector(".veto-btn");
       vetoBtn.classList.toggle("active", vetoState[currentVotingAs] === itemKey);
 
-      const vetoedBy = currentFriendLabels.find((friend) => vetoState[friend] === itemKey);
       const indicator = card.querySelector(".veto-indicator");
-      if (vetoedBy) {
-        indicator.textContent = "Vetoed by " + vetoedBy;
-        indicator.classList.add("visible");
+      const badge = card.querySelector(".status-badge");
+      if (resultsRevealed) {
+        const vetoedBy = currentFriendLabels.find((friend) => vetoState[friend] === itemKey);
+        if (vetoedBy) {
+          indicator.textContent = "Vetoed by " + vetoedBy;
+          indicator.classList.add("visible");
+        } else {
+          indicator.textContent = "";
+          indicator.classList.remove("visible");
+        }
+
+        const status = computeItemStatus(itemKey);
+        badge.className = "status-badge" + (status === "pending" ? "" : " " + status);
+        badge.textContent = status === "pending" ? "" : STATUS_LABELS[status];
       } else {
+        // Blind voting: no cross-friend info shown until reveal.
         indicator.textContent = "";
         indicator.classList.remove("visible");
+        badge.className = "status-badge";
+        badge.textContent = "";
       }
     });
+    renderGroupResults();
+    updateVotingProgress();
   }
 
   function initVotingSwitcher(friendLabels) {
     currentFriendLabels = friendLabels;
+    resultsRevealed = false;
     for (const key in voteState) delete voteState[key];
     for (const key in vetoState) delete vetoState[key];
 
@@ -1030,6 +1252,8 @@
     currentVotingAs = friendLabels[0] || null;
     select.value = currentVotingAs;
     document.getElementById("voting-switcher").classList.add("visible");
+    document.getElementById("group-results").classList.remove("visible");
+    document.getElementById("reveal-results-btn").disabled = true;
     updateVetoStatus();
   }
 
@@ -1067,6 +1291,7 @@
         '<a class="yelp-link" target="_blank" rel="noopener">Yelp</a>' +
         '<a class="tripadvisor-link" target="_blank" rel="noopener">Tripadvisor</a>' +
         '</div>' +
+        '<p class="status-badge"></p>' +
         '<div class="vote-row">' +
         '<button type="button" class="vote-btn vote-up" aria-label="Thumbs up">👍</button>' +
         '<button type="button" class="vote-btn vote-down" aria-label="Thumbs down">👎</button>' +
@@ -1213,6 +1438,8 @@
           "That doesn't look like a real destination — could you share one we can actually plan a trip to?";
         planMessageEl.classList.add("visible");
         document.getElementById("voting-switcher").classList.remove("visible");
+        document.getElementById("voting-progress-row").classList.remove("visible");
+        document.getElementById("group-results").classList.remove("visible");
         return;
       }
 
