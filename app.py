@@ -174,12 +174,12 @@ def strip_code_fence(text):
     return text.strip()
 
 
-def call_openrouter(api_key, model, user_content):
+def call_openrouter(api_key, model, user_content, system_prompt=SYSTEM_PROMPT):
     payload = json.dumps(
         {
             "model": model,
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_content},
             ],
         }
@@ -211,6 +211,76 @@ def build_user_content(trip):
     ]
     for i, profile in enumerate(trip["friends"], start=1):
         lines.append(f"Friend {i}: {profile}")
+    return "\n".join(lines)
+
+
+def build_compromise_system_prompt(item_type):
+    cost_field = "cost_per_person_per_night" if item_type == "stay" else "cost_per_person"
+    categories_text = ", ".join(STAY_CATEGORIES if item_type == "stay" else CATEGORIES)
+    return """You are Fernweh, a virtual travel agent for friend groups. A group planning a trip \
+voted on a suggested """ + item_type + """, and it came out as a "split decision": some friends \
+voted it up, some voted it down. You don't know exactly why each friend voted the way they did, \
+only their profile (budget, dietary needs, interests, energy level, dealbreakers, notes).
+
+Suggest exactly ONE alternative, real """ + item_type + """ in the same destination that is \
+likely to win over the friends who voted it down, based on their profiles, while still \
+appealing to the friends who voted it up (keep it a similar category, vibe, and price range to \
+what they liked). It must be a different place than the original suggestion.
+
+REAL PLACES ONLY — this is the top priority: only suggest a well-known, established place you \
+are genuinely confident actually exists in that exact city. If you are not confident a real, \
+better-fitting alternative exists, do not invent one — set "found" to false instead and say so \
+briefly and kindly in "message".
+
+From the friends who voted it down, decide which of them (by their exact label, e.g. \
+"Friend 2") this alternative most directly addresses — it's fine if that's all of them, or \
+only some.
+
+Every alternative must include a "category" field: exactly one of these values: """ \
++ categories_text + """.
+
+Respond with ONLY a single JSON object, no markdown code fences, no commentary, matching \
+exactly this shape:
+
+{
+  "found": true,
+  "alternative": {"name": "...", "neighborhood": "...", "price_level": "$ to $$$$", "why_fits": "one sentence explaining how this addresses the split, referencing specific profile details", \"""" + cost_field + """\": "...", "category": "one of the categories above"},
+  "helps_friends": ["Friend 2", "Friend 4"]
+}
+
+If no good real alternative exists, respond instead with exactly:
+
+{
+  "found": false,
+  "message": "a short, kind explanation",
+  "alternative": null,
+  "helps_friends": []
+}"""
+
+
+def build_compromise_user_content(payload):
+    item = payload["item"]
+    cost_field = "cost_per_person_per_night" if payload["type"] == "stay" else "cost_per_person"
+    lines = [
+        f"Destination: {payload['destination']}",
+        f"Original suggestion that split the group ({payload['type']}): {item.get('name', '')}",
+        f"Neighborhood: {item.get('neighborhood', '')}",
+        f"Category: {item.get('category', '')}",
+        f"Price level: {item.get('price_level', '')}",
+        f"Cost: {item.get(cost_field, '')}",
+    ]
+    if payload.get("budget_max"):
+        lines.append(
+            f"Group budget max per person for the whole trip: ${payload['budget_max']}"
+        )
+    lines.append("")
+    lines.append("Friends who voted this UP:")
+    for f in payload["friends_for"]:
+        lines.append(f"{f['label']}: {f['profile']}")
+    lines.append("")
+    lines.append("Friends who voted this DOWN:")
+    for f in payload["friends_against"]:
+        lines.append(f"{f['label']}: {f['profile']}")
     return "\n".join(lines)
 
 
@@ -455,11 +525,15 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
 
     def do_POST(self):
-        if self.path != "/plan-trip":
+        if self.path == "/plan-trip":
+            self._handle_plan_trip()
+        elif self.path == "/compromise":
+            self._handle_compromise()
+        else:
             self.send_response(404)
             self.end_headers()
-            return
 
+    def _rate_limited(self):
         if not check_global_rate_limit():
             self._send_json(
                 429,
@@ -468,7 +542,7 @@ class Handler(BaseHTTPRequestHandler):
                     "please wait a minute and try again."
                 },
             )
-            return
+            return True
 
         if not check_rate_limit(get_client_ip(self)):
             self._send_json(
@@ -478,17 +552,27 @@ class Handler(BaseHTTPRequestHandler):
                     "please wait a minute and try again."
                 },
             )
-            return
+            return True
 
+        return False
+
+    def _read_json_body(self, error_message="Could not read the request data sent."):
         length = int(self.headers.get("Content-Length", 0))
         if length > MAX_BODY_BYTES:
             self._send_json(413, {"error": "That request is too large."})
+            return None
+        try:
+            return json.loads(self.rfile.read(length))
+        except json.JSONDecodeError:
+            self._send_json(400, {"error": error_message})
+            return None
+
+    def _handle_plan_trip(self):
+        if self._rate_limited():
             return
 
-        try:
-            trip = json.loads(self.rfile.read(length))
-        except json.JSONDecodeError:
-            self._send_json(400, {"error": "Could not read the form data sent."})
+        trip = self._read_json_body("Could not read the form data sent.")
+        if trip is None:
             return
 
         required = [
@@ -636,6 +720,159 @@ class Handler(BaseHTTPRequestHandler):
                         trip["destination"],
                     )
                 ),
+            },
+        )
+
+    def _handle_compromise(self):
+        if self._rate_limited():
+            return
+
+        payload = self._read_json_body()
+        if payload is None:
+            return
+
+        item_type = payload.get("type")
+        if item_type not in ("restaurant", "activity", "stay"):
+            self._send_json(400, {"error": "Type must be restaurant, activity, or stay."})
+            return
+
+        destination = payload.get("destination")
+        if (
+            not isinstance(destination, str)
+            or not destination
+            or len(destination) > MAX_TEXT_FIELD_LENGTH
+        ):
+            self._send_json(400, {"error": "Destination must be text."})
+            return
+
+        item = payload.get("item")
+        if not isinstance(item, dict) or not isinstance(item.get("name"), str) or not item.get("name"):
+            self._send_json(400, {"error": "Item must include a name."})
+            return
+
+        cost_field = "cost_per_person_per_night" if item_type == "stay" else "cost_per_person"
+        for field in ("name", "neighborhood", "category", "price_level", cost_field):
+            value = item.get(field, "")
+            if not isinstance(value, str) or len(value) > MAX_TEXT_FIELD_LENGTH:
+                self._send_json(400, {"error": "Item details must be short text."})
+                return
+
+        budget_max = payload.get("budget_max", "")
+        if not isinstance(budget_max, str) or len(budget_max) > MAX_TEXT_FIELD_LENGTH:
+            self._send_json(400, {"error": "Budget must be text."})
+            return
+
+        friends_for = payload.get("friends_for", [])
+        friends_against = payload.get("friends_against", [])
+        if not isinstance(friends_for, list) or not isinstance(friends_against, list):
+            self._send_json(400, {"error": "Friend votes must be lists."})
+            return
+        if (
+            len(friends_for) + len(friends_against) == 0
+            or len(friends_for) > 12
+            or len(friends_against) > 12
+        ):
+            self._send_json(400, {"error": "Invalid number of friend votes."})
+            return
+        for group in (friends_for, friends_against):
+            for f in group:
+                if (
+                    not isinstance(f, dict)
+                    or not isinstance(f.get("label"), str)
+                    or not f.get("label")
+                    or len(f["label"]) > 50
+                    or not isinstance(f.get("profile"), str)
+                    or len(f["profile"]) > MAX_FRIEND_PROFILE_LENGTH
+                ):
+                    self._send_json(
+                        400, {"error": "Each friend vote must include a label and profile."}
+                    )
+                    return
+
+        api_key = os.environ.get("OPENROUTER_API_KEY", "")
+        model = os.environ.get("OPENROUTER_MODEL", "")
+        if not api_key or api_key.startswith("sk-or-v1-replace"):
+            self._send_json(500, {"error": "Server is missing a real OPENROUTER_API_KEY."})
+            return
+        if not model:
+            self._send_json(500, {"error": "Server is missing OPENROUTER_MODEL."})
+            return
+
+        user_content = build_compromise_user_content(
+            {
+                "destination": destination,
+                "type": item_type,
+                "item": item,
+                "budget_max": budget_max,
+                "friends_for": friends_for,
+                "friends_against": friends_against,
+            }
+        )
+
+        try:
+            result = call_openrouter(
+                api_key, model, user_content, build_compromise_system_prompt(item_type)
+            )
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", errors="replace")
+            self._send_json(502, {"error": f"OpenRouter request failed ({e.code}): {detail}"})
+            return
+        except urllib.error.URLError as e:
+            self._send_json(502, {"error": f"Could not reach OpenRouter: {e.reason}"})
+            return
+
+        usage = result.get("usage", {})
+        print(
+            f"Tokens in: {usage.get('prompt_tokens', 'unknown')} · "
+            f"Tokens out: {usage.get('completion_tokens', 'unknown')}",
+            flush=True,
+        )
+
+        content = result["choices"][0]["message"]["content"]
+        try:
+            parsed = json.loads(strip_code_fence(content))
+        except json.JSONDecodeError:
+            print("Model did not return valid JSON:\n", content)
+            self._send_json(
+                502, {"error": "The model didn't return valid JSON. Try again."}
+            )
+            return
+
+        if not parsed.get("found", False):
+            self._send_json(
+                200,
+                {
+                    "found": False,
+                    "message": parsed.get(
+                        "message",
+                        "Couldn't find a confident real alternative — try again or veto it.",
+                    ),
+                    "alternative": None,
+                    "helps_friends": [],
+                },
+            )
+            return
+
+        alternative = parsed.get("alternative") or {}
+        alternative_list = add_review_links(
+            add_maps_links([alternative], destination), destination
+        )
+        if item_type == "stay":
+            alternative_list = add_stay_photos(alternative_list)
+        else:
+            alternative_list = add_photos(alternative_list, item_type)
+
+        valid_labels = {f["label"] for f in friends_against}
+        helps_friends = [
+            label for label in parsed.get("helps_friends", []) if label in valid_labels
+        ]
+
+        self._send_json(
+            200,
+            {
+                "found": True,
+                "alternative": alternative_list[0],
+                "helps_friends": helps_friends,
             },
         )
 

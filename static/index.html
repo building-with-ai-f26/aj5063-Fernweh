@@ -429,6 +429,31 @@
   .group-results-empty { font-size: 13px; color: var(--muted); font-style: italic; margin: 0; }
   .group-results-note { font-size: 12px; color: var(--muted); font-style: italic; margin: 14px 0 0; }
 
+  .split-list { list-style: none; margin: 0; padding: 0; }
+  .split-item { padding: 12px 0; border-top: 1px solid var(--border); }
+  .split-item:first-child { border-top: none; padding-top: 0; }
+  .split-item-name { font-size: 13px; color: var(--ink); margin: 0 0 8px; }
+  .compromise-btn { font-size: 11px; padding: 7px 14px; }
+  .compromise-message { font-size: 12px; color: var(--muted); font-style: italic; margin: 8px 0 0; }
+  .compromise-result {
+    margin-top: 4px;
+    padding: 14px 16px;
+    background: var(--ivory-deep);
+    border-radius: 2px;
+  }
+  .compromise-alt-name { font-size: 14px; font-weight: 600; color: var(--ink); margin: 0 0 4px; }
+  .compromise-neighborhood { font-size: 11px; font-style: italic; color: var(--muted); margin: 0 0 8px; }
+  .compromise-why { font-size: 13px; color: var(--ink); margin: 0 0 8px; line-height: 1.5; }
+  .compromise-cost {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 0 0 8px;
+    font-weight: 600;
+  }
+  .compromise-helps { font-size: 12px; color: var(--brass-dark); font-weight: 600; margin: 10px 0 0; }
+
   .voting-switcher {
     display: none;
     align-items: center;
@@ -1013,9 +1038,13 @@
   let currentFriendLabels = [];
   let currentVotingAs = null;
   let resultsRevealed = false;
+  let currentDestination = "";
+  let currentBudgetMax = "";
+  let currentFriendProfiles = [];
   const REVEAL_THRESHOLD = 0.75;
   const voteState = {}; // { "Friend 1": { "restaurant:Name": "up" | "down" } }
   const vetoState = {}; // { "Friend 1": "restaurant:Name" | undefined }
+  const itemDataByKey = {}; // { "restaurant:Name": { item: {...}, type: "restaurant" } }
 
   // Blind voting: a friend only ever sees their own votes/vetoes until
   // results are revealed, so nobody is influenced by seeing where the
@@ -1129,11 +1158,14 @@
       if (status === "pending") {
         pendingCount++;
       } else {
-        buckets[status].push(card.querySelector("h3").textContent);
+        buckets[status].push({
+          name: card.querySelector("h3").textContent,
+          itemKey: card.dataset.itemKey,
+        });
       }
     });
 
-    function renderColumn(title, items) {
+    function renderColumn(title, items, isSplit) {
       const col = document.createElement("div");
       col.className = "group-results-column";
       const h4 = document.createElement("h4");
@@ -1144,11 +1176,35 @@
         p.className = "group-results-empty";
         p.textContent = "None yet";
         col.appendChild(p);
+      } else if (isSplit) {
+        const ul = document.createElement("ul");
+        ul.className = "split-list";
+        items.forEach((splitItem) => {
+          const li = document.createElement("li");
+          li.className = "split-item";
+          const nameRow = document.createElement("p");
+          nameRow.className = "split-item-name";
+          nameRow.textContent = splitItem.name;
+          li.appendChild(nameRow);
+
+          const box = document.createElement("div");
+          box.className = "compromise-box";
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "btn-ghost compromise-btn";
+          btn.textContent = "Find a compromise →";
+          btn.addEventListener("click", () => requestCompromise(splitItem.itemKey, box, btn));
+          box.appendChild(btn);
+          li.appendChild(box);
+
+          ul.appendChild(li);
+        });
+        col.appendChild(ul);
       } else {
         const ul = document.createElement("ul");
-        items.forEach((name) => {
+        items.forEach((item) => {
           const li = document.createElement("li");
-          li.textContent = name;
+          li.textContent = item.name;
           ul.appendChild(li);
         });
         col.appendChild(ul);
@@ -1163,9 +1219,9 @@
 
     const grid = document.createElement("div");
     grid.className = "group-results-grid";
-    grid.appendChild(renderColumn("Everyone's In", buckets["everyone-in"]));
-    grid.appendChild(renderColumn("Split Decision", buckets.split));
-    grid.appendChild(renderColumn("Pass", buckets.pass));
+    grid.appendChild(renderColumn("Everyone's In", buckets["everyone-in"], false));
+    grid.appendChild(renderColumn("Split Decision", buckets.split, true));
+    grid.appendChild(renderColumn("Pass", buckets.pass, false));
     container.appendChild(grid);
 
     if (pendingCount > 0) {
@@ -1177,6 +1233,142 @@
     }
 
     container.classList.add("visible");
+  }
+
+  // --- Compromise finder: for a Split Decision card, ask the AI for one
+  // real alternative that still works for the up-voters and addresses the
+  // down-voters, based on their profiles. One AI call per button click.
+  function showCompromiseMessage(box, text) {
+    const p = document.createElement("p");
+    p.className = "compromise-message";
+    p.textContent = text;
+    box.appendChild(p);
+  }
+
+  function renderCompromiseResult(box, entry, data) {
+    const alt = data.alternative || {};
+    const card = document.createElement("div");
+    card.className = "compromise-result";
+
+    const nameEl = document.createElement("p");
+    nameEl.className = "compromise-alt-name";
+    nameEl.textContent = alt.name || "Suggestion";
+    card.appendChild(nameEl);
+
+    if (alt.neighborhood) {
+      const n = document.createElement("p");
+      n.className = "compromise-neighborhood";
+      n.textContent = alt.neighborhood;
+      card.appendChild(n);
+    }
+
+    if (alt.why_fits) {
+      const w = document.createElement("p");
+      w.className = "compromise-why";
+      w.textContent = alt.why_fits;
+      card.appendChild(w);
+    }
+
+    const costField = entry.type === "stay" ? "cost_per_person_per_night" : "cost_per_person";
+    if (alt[costField]) {
+      const c = document.createElement("p");
+      c.className = "compromise-cost";
+      c.textContent =
+        (entry.type === "stay" ? "Rough cost per person, per night: " : "Rough cost per person: ") +
+        alt[costField];
+      card.appendChild(c);
+    }
+
+    if (alt.maps_url) {
+      const a = document.createElement("a");
+      a.className = "maps-link";
+      a.href = alt.maps_url;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = "Verify on Google Maps →";
+      card.appendChild(a);
+    }
+
+    if (data.helps_friends && data.helps_friends.length > 0) {
+      const helps = document.createElement("p");
+      helps.className = "compromise-helps";
+      helps.textContent = "Helps win over: " + data.helps_friends.join(", ");
+      card.appendChild(helps);
+    }
+
+    box.appendChild(card);
+  }
+
+  async function requestCompromise(itemKey, box, btn) {
+    const entry = itemDataByKey[itemKey];
+    if (!entry) return;
+
+    const existingMessage = box.querySelector(".compromise-message");
+    if (existingMessage) existingMessage.remove();
+    btn.disabled = true;
+    btn.textContent = "Finding a compromise…";
+
+    const friendsFor = [];
+    const friendsAgainst = [];
+    currentFriendLabels.forEach((label, i) => {
+      const vote = voteState[label] && voteState[label][itemKey];
+      const profile = currentFriendProfiles[i] || "";
+      if (vote === "up") friendsFor.push({ label: label, profile: profile });
+      else if (vote === "down") friendsAgainst.push({ label: label, profile: profile });
+    });
+
+    if (window.posthog) {
+      posthog.capture("compromise_requested", { place_name: entry.item.name, type: entry.type });
+    }
+
+    try {
+      const res = await fetch("/compromise", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          destination: currentDestination,
+          type: entry.type,
+          item: entry.item,
+          budget_max: currentBudgetMax,
+          friends_for: friendsFor,
+          friends_against: friendsAgainst,
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        showCompromiseMessage(box, data.error || "Something went wrong.");
+        btn.disabled = false;
+        btn.textContent = "Find a compromise →";
+        if (window.posthog) posthog.capture("compromise_error", { place_name: entry.item.name });
+        return;
+      }
+
+      if (!data.found) {
+        showCompromiseMessage(
+          box,
+          data.message || "Couldn't find a confident real alternative — try again or veto it."
+        );
+        btn.disabled = false;
+        btn.textContent = "Find a compromise →";
+        if (window.posthog) posthog.capture("compromise_not_found", { place_name: entry.item.name });
+        return;
+      }
+
+      btn.remove();
+      renderCompromiseResult(box, entry, data);
+      if (window.posthog) {
+        posthog.capture("compromise_found", {
+          place_name: entry.item.name,
+          alternative_name: data.alternative && data.alternative.name,
+          helps_count: (data.helps_friends || []).length,
+        });
+      }
+    } catch (err) {
+      showCompromiseMessage(box, "Could not reach the server: " + err.message);
+      btn.disabled = false;
+      btn.textContent = "Find a compromise →";
+    }
   }
 
   function refreshCardVoteUI() {
@@ -1224,6 +1416,7 @@
     resultsRevealed = false;
     for (const key in voteState) delete voteState[key];
     for (const key in vetoState) delete vetoState[key];
+    for (const key in itemDataByKey) delete itemDataByKey[key];
 
     const select = document.getElementById("voting-as-select");
     select.innerHTML = "";
@@ -1284,6 +1477,7 @@
         '<p class="veto-indicator"></p>' +
         '<p class="photo-credit-line"></p>';
       card.dataset.itemKey = type + ":" + (item.name || "unnamed-" + i);
+      itemDataByKey[card.dataset.itemKey] = { item: item, type: type };
       card.querySelector(".card-photo").src = item.photo_url || "";
       card.querySelector(".card-photo").alt = (item.name || "Suggestion") + " — representative photo";
       card.querySelector("h3").textContent = item.name || "Unnamed suggestion";
@@ -1436,6 +1630,9 @@
         assumptionsEl.classList.add("visible");
       }
 
+      currentDestination = payload.destination;
+      currentBudgetMax = payload.budget_max;
+      currentFriendProfiles = friends;
       initVotingSwitcher(friends.map((_, i) => "Friend " + (i + 1)));
 
       resultsEl.appendChild(renderCards("Stays", data.stays || [], "stay"));
