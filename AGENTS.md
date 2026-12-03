@@ -26,6 +26,7 @@
 5. **Zero secrets in code:** Never hardcode API keys, tokens, or credentials. Always read from environment variables (`.env`) and update `.env.example` when new variables are needed.
 6. **Stop when looping:** If a fix fails twice in a row, stop, summarize what failed, and ask the human before trying a third approach.
 7. **Narrate disruptive actions:** Tell me before stopping or restarting my running app/server, even during testing — don't do it silently.
+8. **Never use `pkill` or other broad kill commands.** Stop only your own test server, targeted by its specific port or process ID (e.g. `lsof -ti:8001 | xargs kill`), and never touch port 8000 — that's mine. A broad `pkill -f` match can match and kill my running server too.
 
 ## 4. Shipping (Deploying to Render)
 
