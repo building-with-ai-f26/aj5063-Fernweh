@@ -17,11 +17,12 @@ import json
 import os
 import re
 import socket
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ENV_PATH = ".env"
 API_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -54,8 +55,12 @@ URL_VERIFY_TIMEOUT_SECONDS = 8
 _booking_link_cache = {}
 
 # ip -> list of request timestamps, plus one shared list for the global cap.
-# The server is single-threaded (HTTPServer, not ThreadingHTTPServer), so
-# this needs no lock.
+# The server is threaded (ThreadingHTTPServer, one thread per request) so
+# several friends can vote/plan/book at once without one slow AI or search
+# call blocking everyone else. That means these dicts/lists — plus the
+# booking-link cache above — are now touched from multiple threads at once,
+# so every read-modify-write against them goes through _state_lock.
+_state_lock = threading.Lock()
 _request_log = {}
 _global_request_log = []
 
@@ -366,24 +371,26 @@ def get_client_ip(handler):
 
 def check_global_rate_limit():
     now = time.time()
-    recent = [t for t in _global_request_log if now - t < RATE_LIMIT_WINDOW_SECONDS]
-    if len(recent) >= MAX_GLOBAL_REQUESTS_PER_WINDOW:
+    with _state_lock:
+        recent = [t for t in _global_request_log if now - t < RATE_LIMIT_WINDOW_SECONDS]
+        if len(recent) >= MAX_GLOBAL_REQUESTS_PER_WINDOW:
+            _global_request_log[:] = recent
+            return False
+        recent.append(now)
         _global_request_log[:] = recent
-        return False
-    recent.append(now)
-    _global_request_log[:] = recent
-    return True
+        return True
 
 
 def check_rate_limit(ip):
     now = time.time()
-    recent = [t for t in _request_log.get(ip, []) if now - t < RATE_LIMIT_WINDOW_SECONDS]
-    if len(recent) >= RATE_LIMIT_MAX_REQUESTS:
+    with _state_lock:
+        recent = [t for t in _request_log.get(ip, []) if now - t < RATE_LIMIT_WINDOW_SECONDS]
+        if len(recent) >= RATE_LIMIT_MAX_REQUESTS:
+            _request_log[ip] = recent
+            return False
+        recent.append(now)
         _request_log[ip] = recent
-        return False
-    recent.append(now)
-    _request_log[ip] = recent
-    return True
+        return True
 
 
 def add_maps_links(items, destination):
@@ -1232,7 +1239,8 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         cache_key = (item_type, name.strip().lower(), destination.strip().lower())
-        cached = _booking_link_cache.get(cache_key)
+        with _state_lock:
+            cached = _booking_link_cache.get(cache_key)
         if cached:
             self._send_json(200, cached)
             return
@@ -1270,7 +1278,8 @@ class Handler(BaseHTTPRequestHandler):
                 # code-built fallback link already set above.
                 pass
 
-        _booking_link_cache[cache_key] = result_payload
+        with _state_lock:
+            _booking_link_cache[cache_key] = result_payload
         self._send_json(200, result_payload)
 
     def log_message(self, format, *args):
@@ -1280,7 +1289,7 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     load_env(ENV_PATH)
     port = int(os.environ.get("PORT", 8000))
-    server = HTTPServer(("0.0.0.0", port), Handler)
+    server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     print(f"Fernweh running on port {port}")
     server.serve_forever()
 
