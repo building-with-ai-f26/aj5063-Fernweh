@@ -454,6 +454,25 @@
   }
   .compromise-helps { font-size: 12px; color: var(--brass-dark); font-weight: 600; margin: 10px 0 0; }
 
+  .budget-fairness {
+    margin-top: 28px;
+    padding: 18px 20px;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    background: var(--card);
+  }
+  .budget-fairness h3 { font-size: 16px; margin: 0 0 10px; }
+  .budget-fairness-total { font-size: 13px; color: var(--muted); margin: 0 0 10px; }
+  .budget-fairness-ok { font-size: 13px; color: var(--brass-dark); font-weight: 600; margin: 0; }
+  .budget-fairness-list { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+  .budget-fairness-list li {
+    padding: 8px 0;
+    border-top: 1px solid var(--border);
+    font-weight: 600;
+    color: var(--brass-dark);
+  }
+  .budget-fairness-list li:first-child { border-top: none; }
+
   .voting-switcher {
     display: none;
     align-items: center;
@@ -1041,6 +1060,8 @@
   let currentDestination = "";
   let currentBudgetMax = "";
   let currentFriendProfiles = [];
+  let currentFriendBudgets = []; // numeric "most I'd spend" per friend, same order as currentFriendLabels
+  let currentNights = 1;
   const REVEAL_THRESHOLD = 0.75;
   const voteState = {}; // { "Friend 1": { "restaurant:Name": "up" | "down" } }
   const vetoState = {}; // { "Friend 1": "restaurant:Name" | undefined }
@@ -1143,6 +1164,75 @@
     pass: "Pass",
   };
 
+  // --- Budget fairness check: for the items everyone agreed on, does the
+  // total cost per person stay within what each friend said they'd spend?
+  function extractMaxNumber(text) {
+    if (!text) return null;
+    const matches = String(text).replace(/,/g, "").match(/\d+(?:\.\d+)?/g);
+    if (!matches) return null;
+    return Math.max(...matches.map(Number));
+  }
+
+  function computePlanCostPerPerson() {
+    let total = 0;
+    document.querySelectorAll(".card").forEach((card) => {
+      const itemKey = card.dataset.itemKey;
+      if (computeItemStatus(itemKey) !== "everyone-in") return;
+      const entry = itemDataByKey[itemKey];
+      if (!entry) return;
+      const costField = entry.type === "stay" ? "cost_per_person_per_night" : "cost_per_person";
+      const costValue = extractMaxNumber(entry.item[costField]);
+      if (costValue === null) return;
+      total += entry.type === "stay" ? costValue * currentNights : costValue;
+    });
+    return total;
+  }
+
+  function renderBudgetFairness(container, everyoneInCount) {
+    if (everyoneInCount === 0) return;
+
+    const planCost = computePlanCostPerPerson();
+    const overBudgetFriends = [];
+    currentFriendLabels.forEach((label, i) => {
+      const budget = currentFriendBudgets[i];
+      if (typeof budget === "number" && !isNaN(budget) && planCost > budget) {
+        overBudgetFriends.push({ label: label, over: planCost - budget, budget: budget });
+      }
+    });
+
+    const box = document.createElement("div");
+    box.className = "budget-fairness";
+    const h3 = document.createElement("h3");
+    h3.textContent = "Budget Fairness Check";
+    box.appendChild(h3);
+
+    const summary = document.createElement("p");
+    summary.className = "budget-fairness-total";
+    summary.textContent =
+      "Everyone's In plan: about $" + Math.round(planCost) + " per person" +
+      (currentNights > 1 ? " (stays counted over " + currentNights + " nights)" : "") + ".";
+    box.appendChild(summary);
+
+    if (overBudgetFriends.length === 0) {
+      const p = document.createElement("p");
+      p.className = "budget-fairness-ok";
+      p.textContent = "Within everyone's stated budget.";
+      box.appendChild(p);
+    } else {
+      const ul = document.createElement("ul");
+      ul.className = "budget-fairness-list";
+      overBudgetFriends.forEach((f) => {
+        const li = document.createElement("li");
+        li.textContent =
+          f.label + " is over by $" + Math.round(f.over) + " (said they'd spend up to $" + f.budget + ").";
+        ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    }
+
+    container.appendChild(box);
+  }
+
   function renderGroupResults() {
     const container = document.getElementById("group-results");
     const cards = document.querySelectorAll(".card");
@@ -1231,6 +1321,8 @@
         pendingCount + (pendingCount === 1 ? " card hasn't" : " cards haven't") + " been voted on yet.";
       container.appendChild(note);
     }
+
+    renderBudgetFairness(container, buckets["everyone-in"].length);
 
     container.classList.add("visible");
   }
@@ -1582,9 +1674,14 @@
     statusEl.textContent = "Planning your trip…";
     submitBtn.disabled = true;
 
-    const friends = Array.from(friendsContainer.querySelectorAll(".friend-block"))
+    const friendBlocksForSubmit = Array.from(friendsContainer.querySelectorAll(".friend-block"));
+    const friends = friendBlocksForSubmit
       .map((block) => serializeFriendProfile(block))
       .filter((v) => v.length > 0);
+    const friendBudgets = friendBlocksForSubmit.map((block) => {
+      const raw = block.querySelector(".friend-budget-max").value;
+      return raw ? parseFloat(raw) : null;
+    });
 
     const payload = {
       destination: document.getElementById("destination").value.trim(),
@@ -1633,6 +1730,11 @@
       currentDestination = payload.destination;
       currentBudgetMax = payload.budget_max;
       currentFriendProfiles = friends;
+      currentFriendBudgets = friendBudgets;
+      currentNights = Math.max(
+        Math.round((new Date(endDate) - new Date(startDate)) / (1000 * 60 * 60 * 24)),
+        1
+      );
       initVotingSwitcher(friends.map((_, i) => "Friend " + (i + 1)));
 
       resultsEl.appendChild(renderCards("Stays", data.stays || [], "stay"));
