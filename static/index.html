@@ -476,6 +476,31 @@
   }
   .budget-fairness-list li:first-child { border-top: none; }
 
+  .booking-section { display: none; margin-top: 36px; padding: 22px 24px; border: 1px solid var(--border); border-radius: 2px; background: var(--card); }
+  .booking-section.visible { display: block; }
+  .booking-section h3 { margin: 0 0 8px; }
+  .booking-note { font-size: 12px; color: var(--muted); font-style: italic; margin: 0 0 20px; }
+  .booking-group { margin-top: 22px; }
+  .booking-group:first-of-type { margin-top: 0; }
+  .booking-group h4 { font-size: 15px; margin: 0 0 10px; font-weight: 500; }
+  .booking-list { list-style: none; margin: 0; padding: 0; }
+  .booking-item { padding: 14px 0; border-top: 1px solid var(--border); }
+  .booking-item:first-child { border-top: none; padding-top: 0; }
+  .checklist-item { display: flex; align-items: center; gap: 10px; cursor: pointer; margin: 0 0 10px; text-transform: none; letter-spacing: normal; }
+  .checklist-item input { width: 16px; height: 16px; accent-color: var(--brass); }
+  .booking-item-name { font-size: 14px; color: var(--ink); font-weight: 500; text-transform: none; }
+  .booking-book-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .booking-book-btn { font-size: 11px; padding: 7px 14px; }
+  .booking-fallback-tag { font-size: 11px; color: var(--muted); font-style: italic; }
+  .booking-error { font-size: 11px; color: var(--brass-dark); margin: 6px 0 0; width: 100%; }
+  .reservation-box { margin-top: 12px; padding: 14px 16px; background: var(--ivory-deep); border-radius: 2px; }
+  .reservation-fields { display: flex; gap: 14px; flex-wrap: wrap; margin: 0 0 10px; }
+  .reservation-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin: 0; }
+  .reservation-fields input { padding: 7px 10px; font-size: 13px; border: 1px solid var(--border); border-radius: 2px; font-family: 'Inter', sans-serif; width: auto; background: #fff; color: var(--ink); }
+  .reservation-text { font-family: 'Inter', sans-serif; font-size: 13px; color: var(--ink); background: #fff; border: 1px solid var(--border); border-radius: 2px; padding: 12px 14px; margin: 0 0 10px; white-space: pre-wrap; }
+  .reservation-copy-btn { font-size: 11px; padding: 6px 14px; }
+  .compromise-accept-btn { margin-top: 10px; display: inline-block; }
+
   .voting-switcher {
     display: none;
     align-items: center;
@@ -771,6 +796,7 @@
   </div>
   <div id="results"></div>
   <div id="group-results" class="group-results"></div>
+  <div id="booking-section" class="booking-section"></div>
 </div>
 
 <script>
@@ -1064,12 +1090,25 @@
   let currentBudgetMax = "";
   let currentFriendProfiles = [];
   let currentFriendBudgets = []; // numeric "most I'd spend" per friend, same order as currentFriendLabels
+  let currentFriendDietary = []; // dietary-needs arrays per friend, same order as currentFriendLabels
   let currentNights = 1;
   let currentVibe = "";
+  let currentGroupSize = "";
+  let currentStartDate = "";
+  let currentEndDate = "";
   const REVEAL_THRESHOLD = 0.75;
   const voteState = {}; // { "Friend 1": { "restaurant:Name": "up" | "down" } }
   const vetoState = {}; // { "Friend 1": "restaurant:Name" | undefined }
   const itemDataByKey = {}; // { "restaurant:Name": { item: {...}, type: "restaurant" } }
+
+  // --- Book your trip: a "Book" link per item (lazily searched + verified
+  // server-side only on click, then cached client- and server-side), plus a
+  // ready-to-send reservation request for restaurants and an in-page
+  // booking checklist. None of this is persisted beyond the page.
+  let acceptedCompromises = []; // [{ itemKey, item, type }]
+  const bookingLinkCache = {}; // "type:name:destination" -> { url, verified }
+  const bookingChecklistChecked = {}; // itemKey -> bool
+  const reservationFieldState = {}; // itemKey -> { date, time }
 
   // Blind voting: a friend only ever sees their own votes/vetoes until
   // results are revealed, so nobody is influenced by seeing where the
@@ -1392,6 +1431,24 @@
       card.appendChild(helps);
     }
 
+    const acceptBtn = document.createElement("button");
+    acceptBtn.type = "button";
+    acceptBtn.className = "btn-ghost compromise-accept-btn";
+    acceptBtn.textContent = "Accept this compromise →";
+    acceptBtn.addEventListener("click", () => {
+      const compromiseKey = "compromise:" + entry.type + ":" + (alt.name || "unnamed-" + Date.now());
+      if (!acceptedCompromises.some((c) => c.itemKey === compromiseKey)) {
+        acceptedCompromises.push({ itemKey: compromiseKey, item: alt, type: entry.type });
+      }
+      if (window.posthog) {
+        posthog.capture("compromise_accepted", { place_name: alt.name, type: entry.type });
+      }
+      acceptBtn.disabled = true;
+      acceptBtn.textContent = "Accepted ✓";
+      renderBookingSection();
+    });
+    card.appendChild(acceptBtn);
+
     box.appendChild(card);
   }
 
@@ -1467,6 +1524,273 @@
     }
   }
 
+  function bookingCacheKey(type, name, destination) {
+    return type + ":" + name.trim().toLowerCase() + ":" + destination.trim().toLowerCase();
+  }
+
+  async function resolveBookingLink(type, name, destination, dates, cacheKey) {
+    if (bookingLinkCache[cacheKey]) return bookingLinkCache[cacheKey];
+    const res = await fetch("/booking-link", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: type, name: name, destination: destination, dates: dates }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Something went wrong.");
+    bookingLinkCache[cacheKey] = data;
+    return data;
+  }
+
+  function applyResolvedBookingLink(bookBtn, bookRow, data) {
+    bookBtn.dataset.resolvedUrl = data.url;
+    bookBtn.dataset.resolvedVerified = data.verified ? "true" : "false";
+    bookBtn.disabled = false;
+    bookBtn.textContent = data.verified ? "Book →" : "Search Google →";
+    const existingTag = bookRow.querySelector(".booking-fallback-tag");
+    if (existingTag) existingTag.remove();
+    if (!data.verified) {
+      const tag = document.createElement("span");
+      tag.className = "booking-fallback-tag";
+      tag.textContent = "Couldn't verify an official page — opens a Google search instead.";
+      bookRow.appendChild(tag);
+    }
+  }
+
+  function aggregatedDietaryNeedsText() {
+    const all = new Set();
+    currentFriendDietary.forEach((list) => (list || []).forEach((d) => all.add(d)));
+    if (all.size === 0) return "Dietary needs: none in our group.";
+    return "Dietary needs in our group: " + Array.from(all).join(", ") + ".";
+  }
+
+  function buildReservationRequestText(entry, state) {
+    const name = entry.item.name || "your restaurant";
+    return [
+      "Hi — I'd like to request a reservation at " + name + ".",
+      "Party size: " + (currentGroupSize || "—") + ".",
+      "Date: " + (state.date || "flexible") +
+        (state.time ? ", preferred time " + state.time + "." : ", preferred time flexible."),
+      aggregatedDietaryNeedsText(),
+      "Thank you!",
+    ].join("\n");
+  }
+
+  function renderReservationBox(entry) {
+    const box = document.createElement("div");
+    box.className = "reservation-box";
+
+    if (!reservationFieldState[entry.itemKey]) {
+      reservationFieldState[entry.itemKey] = { date: currentStartDate || "", time: "" };
+    }
+    const state = reservationFieldState[entry.itemKey];
+
+    const fieldsRow = document.createElement("div");
+    fieldsRow.className = "reservation-fields";
+
+    const dateLabel = document.createElement("label");
+    dateLabel.textContent = "Date";
+    const dateInput = document.createElement("input");
+    dateInput.type = "date";
+    dateInput.value = state.date;
+    if (currentStartDate) dateInput.min = currentStartDate;
+    if (currentEndDate) dateInput.max = currentEndDate;
+    dateLabel.appendChild(dateInput);
+
+    const timeLabel = document.createElement("label");
+    timeLabel.textContent = "Preferred time";
+    const timeInput = document.createElement("input");
+    timeInput.type = "text";
+    timeInput.placeholder = "e.g. 7:30pm";
+    timeInput.value = state.time;
+    timeLabel.appendChild(timeInput);
+
+    fieldsRow.appendChild(dateLabel);
+    fieldsRow.appendChild(timeLabel);
+    box.appendChild(fieldsRow);
+
+    const pre = document.createElement("pre");
+    pre.className = "reservation-text";
+
+    function updateText() {
+      state.date = dateInput.value;
+      state.time = timeInput.value;
+      pre.textContent = buildReservationRequestText(entry, state);
+    }
+    dateInput.addEventListener("input", updateText);
+    timeInput.addEventListener("input", updateText);
+    updateText();
+    box.appendChild(pre);
+
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "btn-ghost reservation-copy-btn";
+    copyBtn.textContent = "Copy";
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(pre.textContent);
+        copyBtn.textContent = "Copied ✓";
+      } catch (err) {
+        copyBtn.textContent = "Couldn't copy";
+      }
+      if (window.posthog) {
+        posthog.capture("reservation_request_copied", { place_name: entry.item.name });
+      }
+      setTimeout(() => {
+        copyBtn.textContent = "Copy";
+      }, 1800);
+    });
+    box.appendChild(copyBtn);
+
+    return box;
+  }
+
+  function renderBookingItem(entry, ul) {
+    const li = document.createElement("li");
+    li.className = "booking-item";
+
+    const checkRow = document.createElement("label");
+    checkRow.className = "checklist-item";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = !!bookingChecklistChecked[entry.itemKey];
+    checkbox.addEventListener("change", () => {
+      bookingChecklistChecked[entry.itemKey] = checkbox.checked;
+      if (window.posthog) {
+        posthog.capture("booking_item_checked", {
+          place_name: entry.item.name,
+          type: entry.type,
+          checked: checkbox.checked,
+        });
+      }
+    });
+    checkRow.appendChild(checkbox);
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "booking-item-name";
+    nameSpan.textContent = entry.item.name || "Unnamed suggestion";
+    checkRow.appendChild(nameSpan);
+    li.appendChild(checkRow);
+
+    const bookRow = document.createElement("div");
+    bookRow.className = "booking-book-row";
+    const bookBtn = document.createElement("button");
+    bookBtn.type = "button";
+    bookBtn.className = "btn-ghost booking-book-btn";
+    bookBtn.textContent = "Book →";
+
+    const cacheKey = bookingCacheKey(entry.type, entry.item.name || "", currentDestination);
+    const cached = bookingLinkCache[cacheKey];
+    if (cached) applyResolvedBookingLink(bookBtn, bookRow, cached);
+
+    bookBtn.addEventListener("click", async () => {
+      if (bookBtn.dataset.resolvedUrl) {
+        if (window.posthog) {
+          posthog.capture("booking_link_clicked", {
+            place_name: entry.item.name,
+            type: entry.type,
+            verified: bookBtn.dataset.resolvedVerified === "true",
+          });
+        }
+        window.open(bookBtn.dataset.resolvedUrl, "_blank", "noopener");
+        return;
+      }
+      const existingError = bookRow.querySelector(".booking-error");
+      if (existingError) existingError.remove();
+      bookBtn.disabled = true;
+      bookBtn.textContent = "Finding the booking page…";
+      try {
+        const data = await resolveBookingLink(
+          entry.type,
+          entry.item.name || "",
+          currentDestination,
+          currentStartDate + " to " + currentEndDate,
+          cacheKey
+        );
+        applyResolvedBookingLink(bookBtn, bookRow, data);
+        if (window.posthog) {
+          posthog.capture("booking_link_clicked", {
+            place_name: entry.item.name,
+            type: entry.type,
+            verified: data.verified,
+          });
+        }
+        window.open(data.url, "_blank", "noopener");
+      } catch (err) {
+        bookBtn.disabled = false;
+        bookBtn.textContent = "Book →";
+        const msg = document.createElement("p");
+        msg.className = "booking-error";
+        msg.textContent = "Could not find a booking page: " + err.message;
+        bookRow.appendChild(msg);
+      }
+    });
+    bookRow.appendChild(bookBtn);
+    li.appendChild(bookRow);
+
+    if (entry.type === "restaurant") {
+      li.appendChild(renderReservationBox(entry));
+    }
+
+    ul.appendChild(li);
+  }
+
+  function renderBookingSection() {
+    const container = document.getElementById("booking-section");
+    if (!resultsRevealed) {
+      container.classList.remove("visible");
+      return;
+    }
+
+    const groups = { stay: [], restaurant: [], activity: [] };
+    document.querySelectorAll(".card").forEach((card) => {
+      const itemKey = card.dataset.itemKey;
+      if (computeItemStatus(itemKey) !== "everyone-in") return;
+      const entry = itemDataByKey[itemKey];
+      if (!entry) return;
+      groups[entry.type].push({ itemKey: itemKey, item: entry.item, type: entry.type });
+    });
+    acceptedCompromises.forEach((c) => {
+      groups[c.type].push({ itemKey: c.itemKey, item: c.item, type: c.type });
+    });
+
+    const total = groups.stay.length + groups.restaurant.length + groups.activity.length;
+    container.innerHTML = "";
+    if (total === 0) {
+      container.classList.remove("visible");
+      return;
+    }
+
+    const heading = document.createElement("h3");
+    heading.textContent = "Book Your Trip";
+    container.appendChild(heading);
+
+    const note = document.createElement("p");
+    note.className = "booking-note";
+    note.textContent =
+      "Fernweh doesn't book or take payment for you; it takes you to the right page with " +
+      "everything ready.";
+    container.appendChild(note);
+
+    [
+      ["Stays", "stay"],
+      ["Restaurants", "restaurant"],
+      ["Activities", "activity"],
+    ].forEach(([title, type]) => {
+      if (groups[type].length === 0) return;
+      const groupDiv = document.createElement("div");
+      groupDiv.className = "booking-group";
+      const h4 = document.createElement("h4");
+      h4.textContent = title;
+      groupDiv.appendChild(h4);
+      const ul = document.createElement("ul");
+      ul.className = "booking-list";
+      groups[type].forEach((entry) => renderBookingItem(entry, ul));
+      groupDiv.appendChild(ul);
+      container.appendChild(groupDiv);
+    });
+
+    container.classList.add("visible");
+  }
+
   function refreshCardVoteUI() {
     updateVetoStatus();
     document.querySelectorAll(".card").forEach((card) => {
@@ -1504,6 +1828,7 @@
       }
     });
     renderGroupResults();
+    renderBookingSection();
     updateVotingProgress();
   }
 
@@ -1526,6 +1851,8 @@
     select.value = currentVotingAs;
     document.getElementById("voting-switcher").classList.add("visible");
     document.getElementById("group-results").classList.remove("visible");
+    document.getElementById("booking-section").classList.remove("visible");
+    document.getElementById("booking-section").innerHTML = "";
     document.getElementById("reveal-results-btn").disabled = true;
     updateVetoStatus();
   }
@@ -1787,6 +2114,9 @@
       const raw = block.querySelector(".friend-budget-max").value;
       return raw ? parseFloat(raw) : null;
     });
+    const friendDietary = friendBlocksForSubmit.map((block) =>
+      Array.from(block.querySelectorAll(".friend-dietary input:checked")).map((cb) => cb.value)
+    );
 
     const payload = {
       destination: document.getElementById("destination").value.trim(),
@@ -1820,6 +2150,7 @@
         document.getElementById("voting-switcher").classList.remove("visible");
         document.getElementById("voting-progress-row").classList.remove("visible");
         document.getElementById("group-results").classList.remove("visible");
+        document.getElementById("booking-section").classList.remove("visible");
         return;
       }
 
@@ -1837,10 +2168,18 @@
       currentVibe = payload.vibe;
       currentFriendProfiles = friends;
       currentFriendBudgets = friendBudgets;
+      currentFriendDietary = friendDietary;
+      currentGroupSize = payload.group_size;
+      currentStartDate = startDate;
+      currentEndDate = endDate;
       currentNights = Math.max(
         Math.round((new Date(endDate) - new Date(startDate)) / (1000 * 60 * 60 * 24)),
         1
       );
+      acceptedCompromises = [];
+      for (const key in bookingLinkCache) delete bookingLinkCache[key];
+      for (const key in bookingChecklistChecked) delete bookingChecklistChecked[key];
+      for (const key in reservationFieldState) delete reservationFieldState[key];
       initVotingSwitcher(friends.map((_, i) => "Friend " + (i + 1)));
 
       resultsEl.appendChild(renderCards("Stays", data.stays || [], "stay"));

@@ -12,9 +12,11 @@ file; see the "Shipping" section in AGENTS.md.
 """
 
 import difflib
+import ipaddress
 import json
 import os
 import re
+import socket
 import time
 import urllib.error
 import urllib.parse
@@ -42,6 +44,14 @@ MAX_GLOBAL_REQUESTS_PER_WINDOW = 30
 MAX_BODY_BYTES = 20_000
 MAX_TEXT_FIELD_LENGTH = 200
 MAX_FRIEND_PROFILE_LENGTH = 600
+
+# Booking-link search: lazy (only on a "Book" click, never for a whole batch
+# of cards at once) and cached by (type, name, destination) so a repeat
+# click or a later reveal never re-searches. Uses OpenRouter's "web" plugin
+# (Exa-powered) via the existing OPENROUTER_API_KEY — no new key or service.
+BOOKING_SEARCH_MAX_RESULTS = 3
+URL_VERIFY_TIMEOUT_SECONDS = 8
+_booking_link_cache = {}
 
 # ip -> list of request timestamps, plus one shared list for the global cap.
 # The server is single-threaded (HTTPServer, not ThreadingHTTPServer), so
@@ -174,16 +184,17 @@ def strip_code_fence(text):
     return text.strip()
 
 
-def call_openrouter(api_key, model, user_content, system_prompt=SYSTEM_PROMPT):
-    payload = json.dumps(
-        {
-            "model": model,
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_content},
-            ],
-        }
-    ).encode("utf-8")
+def call_openrouter(api_key, model, user_content, system_prompt=SYSTEM_PROMPT, plugins=None):
+    body = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_content},
+        ],
+    }
+    if plugins:
+        body["plugins"] = plugins
+    payload = json.dumps(body).encode("utf-8")
 
     request = urllib.request.Request(
         API_URL,
@@ -400,6 +411,109 @@ def add_review_links(items, destination):
     return items
 
 
+def _parse_stay_dates(dates):
+    match = re.match(r"\s*(\d{4}-\d{2}-\d{2})\s*to\s*(\d{4}-\d{2}-\d{2})\s*$", dates or "")
+    if not match:
+        return None, None
+    return match.group(1), match.group(2)
+
+
+def build_fallback_booking_url(item_type, name, destination, dates=""):
+    # Built entirely in code from the place name + destination (+ dates for
+    # stays), never from anything the AI writes, so there's always a link
+    # that works even when nothing verifies.
+    if item_type == "stay":
+        query = urllib.parse.quote(f"{name} {destination}")
+        url = f"https://www.google.com/travel/hotels?q={query}"
+        checkin, checkout = _parse_stay_dates(dates)
+        if checkin and checkout:
+            url += f"&checkin={checkin}&checkout={checkout}"
+        return url
+    reason = "tickets" if item_type == "activity" else "reservations"
+    query = urllib.parse.quote(f"{name} {destination} {reason}")
+    return f"https://www.google.com/search?q={query}"
+
+
+def build_booking_search_system_prompt(item_type):
+    target = {
+        "restaurant": "the restaurant's own reservation page (its own site, or the specific "
+        "booking page it actually uses for this exact restaurant, such as OpenTable or Resy)",
+        "activity": "the official tickets page for this exact activity or attraction",
+        "stay": "the hotel's own official website",
+    }[item_type]
+    return (
+        "You are a web research assistant with live web search. Find " + target + ", for the "
+        "exact place named below, in the exact city given. Respond with ONLY the single best "
+        "candidate URL, alone on its own line — no markdown, no explanation, no other text. "
+        "If you cannot find a confident, specific match for this exact place, respond with "
+        "exactly: none"
+    )
+
+
+def build_booking_search_user_content(item_type, name, destination):
+    return f"Place name: {name}\nCity/destination: {destination}\nFind its {item_type} booking link."
+
+
+_URL_PATTERN = re.compile(r"https?://[^\s<>\"']+")
+
+
+def extract_candidate_urls(message):
+    candidates = []
+    content = (message.get("content") or "").strip()
+    if content and content.lower() != "none":
+        match = _URL_PATTERN.search(content)
+        if match:
+            candidates.append(match.group(0).rstrip(".,)"))
+    for annotation in message.get("annotations") or []:
+        citation = annotation.get("url_citation") or {}
+        url = citation.get("url")
+        if url:
+            candidates.append(url)
+    seen = set()
+    deduped = []
+    for url in candidates:
+        if url not in seen:
+            seen.add(url)
+            deduped.append(url)
+    return deduped
+
+
+def _is_safe_url(url):
+    # Basic SSRF guard: only fetch http(s) URLs that resolve to a public IP,
+    # since the candidate URL comes from an AI web search, not from our own
+    # code, before the server makes an outbound request to it.
+    try:
+        parsed = urllib.parse.urlparse(url)
+    except ValueError:
+        return False
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return False
+    try:
+        ip = socket.gethostbyname(parsed.hostname)
+        addr = ipaddress.ip_address(ip)
+    except (socket.gaierror, ValueError):
+        return False
+    if addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_reserved or addr.is_multicast:
+        return False
+    return True
+
+
+def verify_url(url):
+    if not _is_safe_url(url):
+        return False
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": "Mozilla/5.0 (compatible; FernwehBot/1.0; link check)"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=URL_VERIFY_TIMEOUT_SECONDS) as response:
+            if not (200 <= response.status < 300):
+                return False
+            return len(response.read(2048)) > 0
+    except (urllib.error.URLError, ValueError, TimeoutError):
+        return False
+
+
 def _extract_max_number(text):
     numbers = re.findall(r"\d+(?:\.\d+)?", str(text).replace(",", ""))
     if not numbers:
@@ -595,6 +709,8 @@ class Handler(BaseHTTPRequestHandler):
             self._handle_compromise()
         elif self.path == "/swap-card":
             self._handle_swap_card()
+        elif self.path == "/booking-link":
+            self._handle_booking_link()
         else:
             self.send_response(404)
             self.end_headers()
@@ -1089,6 +1205,73 @@ class Handler(BaseHTTPRequestHandler):
             item_list = add_photos(item_list, item_type)
 
         self._send_json(200, {"found": True, "item": item_list[0]})
+
+    def _handle_booking_link(self):
+        if self._rate_limited():
+            return
+
+        payload = self._read_json_body()
+        if payload is None:
+            return
+
+        item_type = payload.get("type")
+        if item_type not in ("restaurant", "activity", "stay"):
+            self._send_json(400, {"error": "Type must be restaurant, activity, or stay."})
+            return
+
+        name = payload.get("name")
+        destination = payload.get("destination")
+        for field_name, value in (("name", name), ("destination", destination)):
+            if not isinstance(value, str) or not value or len(value) > MAX_TEXT_FIELD_LENGTH:
+                self._send_json(400, {"error": f"{field_name.title()} must be short text."})
+                return
+
+        dates = payload.get("dates", "")
+        if not isinstance(dates, str) or len(dates) > MAX_TEXT_FIELD_LENGTH:
+            self._send_json(400, {"error": "Dates must be text."})
+            return
+
+        cache_key = (item_type, name.strip().lower(), destination.strip().lower())
+        cached = _booking_link_cache.get(cache_key)
+        if cached:
+            self._send_json(200, cached)
+            return
+
+        result_payload = {
+            "url": build_fallback_booking_url(item_type, name, destination, dates),
+            "verified": False,
+        }
+
+        api_key = os.environ.get("OPENROUTER_API_KEY", "")
+        model = os.environ.get("OPENROUTER_MODEL", "")
+        if api_key and not api_key.startswith("sk-or-v1-replace") and model:
+            try:
+                result = call_openrouter(
+                    api_key,
+                    model,
+                    build_booking_search_user_content(item_type, name, destination),
+                    build_booking_search_system_prompt(item_type),
+                    plugins=[{"id": "web", "max_results": BOOKING_SEARCH_MAX_RESULTS}],
+                )
+                message = result["choices"][0]["message"]
+                for candidate in extract_candidate_urls(message):
+                    if verify_url(candidate):
+                        result_payload = {"url": candidate, "verified": True}
+                        break
+            except (
+                urllib.error.HTTPError,
+                urllib.error.URLError,
+                KeyError,
+                IndexError,
+                json.JSONDecodeError,
+                TimeoutError,
+            ):
+                # Any search/parsing failure just falls through to the
+                # code-built fallback link already set above.
+                pass
+
+        _booking_link_cache[cache_key] = result_payload
+        self._send_json(200, result_payload)
 
     def log_message(self, format, *args):
         pass
