@@ -284,6 +284,66 @@ def build_compromise_user_content(payload):
     return "\n".join(lines)
 
 
+def build_swap_system_prompt(item_type):
+    cost_field = "cost_per_person_per_night" if item_type == "stay" else "cost_per_person"
+    categories_text = ", ".join(STAY_CATEGORIES if item_type == "stay" else CATEGORIES)
+    return """You are Fernweh, a virtual travel agent for friend groups. The group already has a \
+list of suggested """ + item_type + """s for their trip and wants to swap out just ONE of them \
+for something different, while it still fits the whole group.
+
+Suggest exactly ONE real, different """ + item_type + """ in the same destination that fits the \
+whole group's profiles (budget, dietary needs, interests, energy level, dealbreakers) and the \
+group's stated budget ceiling. It must NOT be any of the places already listed below — not the \
+same place, and not a near-duplicate (for example, not another near-identical viewpoint if one \
+is already listed, or another fado show if one is already listed).
+
+REAL PLACES ONLY — this is the top priority: only suggest a well-known, established place you \
+are genuinely confident actually exists in that exact city. If you cannot think of a real, \
+different, well-fitting place, do not invent one — set "found" to false instead and say so \
+briefly and kindly in "message".
+
+Every alternative must include a "category" field: exactly one of these values: """ \
++ categories_text + """.
+
+Respond with ONLY a single JSON object, no markdown code fences, no commentary, matching \
+exactly this shape:
+
+{
+  "found": true,
+  "item": {"name": "...", "neighborhood": "...", "price_level": "$ to $$$$", "why_fits": "one sentence referencing specific profile details", \"""" + cost_field + """\": "...", "category": "one of the categories above"}
+}
+
+If no good real alternative exists, respond instead with exactly:
+
+{
+  "found": false,
+  "message": "a short, kind explanation",
+  "item": null
+}"""
+
+
+def build_swap_user_content(payload):
+    lines = [f"Destination: {payload['destination']}"]
+    if payload.get("vibe"):
+        lines.append(f"Vibe: {payload['vibe']}")
+    if payload.get("budget_max"):
+        lines.append(
+            f"Group budget max per person for the whole trip: ${payload['budget_max']}"
+        )
+    lines.append("")
+    lines.append("Friend profiles:")
+    for i, profile in enumerate(payload["friends"], start=1):
+        lines.append(f"Friend {i}: {profile}")
+    lines.append("")
+    lines.append(
+        f"Already-suggested {payload['type']}s to avoid "
+        "(do not repeat or near-duplicate any of these):"
+    )
+    for name in payload["exclude_names"]:
+        lines.append(f"- {name}")
+    return "\n".join(lines)
+
+
 def get_client_ip(handler):
     forwarded = handler.headers.get("X-Forwarded-For")
     if forwarded:
@@ -359,15 +419,19 @@ def filter_over_budget(items, budget_text):
     return kept
 
 
+def _names_are_similar(a, b, similarity_threshold=0.72):
+    a = (a or "").strip().lower()
+    b = (b or "").strip().lower()
+    if not a or not b:
+        return False
+    return difflib.SequenceMatcher(None, a, b).ratio() >= similarity_threshold
+
+
 def dedupe_by_name(items, similarity_threshold=0.72):
     kept = []
     for item in items:
-        name = (item.get("name") or "").strip().lower()
         is_near_duplicate = any(
-            name and (kept_item.get("name") or "").strip().lower()
-            and difflib.SequenceMatcher(
-                None, name, (kept_item.get("name") or "").strip().lower()
-            ).ratio() >= similarity_threshold
+            _names_are_similar(item.get("name"), kept_item.get("name"), similarity_threshold)
             for kept_item in kept
         )
         if not is_near_duplicate:
@@ -529,6 +593,8 @@ class Handler(BaseHTTPRequestHandler):
             self._handle_plan_trip()
         elif self.path == "/compromise":
             self._handle_compromise()
+        elif self.path == "/swap-card":
+            self._handle_swap_card()
         else:
             self.send_response(404)
             self.end_headers()
@@ -875,6 +941,154 @@ class Handler(BaseHTTPRequestHandler):
                 "helps_friends": helps_friends,
             },
         )
+
+    def _handle_swap_card(self):
+        if self._rate_limited():
+            return
+
+        payload = self._read_json_body()
+        if payload is None:
+            return
+
+        item_type = payload.get("type")
+        if item_type not in ("restaurant", "activity", "stay"):
+            self._send_json(400, {"error": "Type must be restaurant, activity, or stay."})
+            return
+
+        destination = payload.get("destination")
+        if (
+            not isinstance(destination, str)
+            or not destination
+            or len(destination) > MAX_TEXT_FIELD_LENGTH
+        ):
+            self._send_json(400, {"error": "Destination must be text."})
+            return
+
+        vibe = payload.get("vibe", "")
+        if not isinstance(vibe, str) or len(vibe) > MAX_TEXT_FIELD_LENGTH:
+            self._send_json(400, {"error": "Vibe must be text."})
+            return
+
+        budget_max = payload.get("budget_max", "")
+        if not isinstance(budget_max, str) or len(budget_max) > MAX_TEXT_FIELD_LENGTH:
+            self._send_json(400, {"error": "Budget must be text."})
+            return
+
+        friends = payload.get("friends", [])
+        if not isinstance(friends, list) or not (2 <= len(friends) <= 12):
+            self._send_json(400, {"error": "Need between 2 and 12 friend profiles."})
+            return
+        if not all(
+            isinstance(f, str) and len(f) <= MAX_FRIEND_PROFILE_LENGTH for f in friends
+        ):
+            self._send_json(
+                400,
+                {"error": f"Each friend profile must be text under "
+                          f"{MAX_FRIEND_PROFILE_LENGTH} characters."},
+            )
+            return
+
+        exclude_names = payload.get("exclude_names", [])
+        if not isinstance(exclude_names, list) or len(exclude_names) > 20:
+            self._send_json(400, {"error": "Too many existing suggestions sent."})
+            return
+        if not all(
+            isinstance(n, str) and len(n) <= MAX_TEXT_FIELD_LENGTH for n in exclude_names
+        ):
+            self._send_json(400, {"error": "Existing suggestion names must be short text."})
+            return
+
+        api_key = os.environ.get("OPENROUTER_API_KEY", "")
+        model = os.environ.get("OPENROUTER_MODEL", "")
+        if not api_key or api_key.startswith("sk-or-v1-replace"):
+            self._send_json(500, {"error": "Server is missing a real OPENROUTER_API_KEY."})
+            return
+        if not model:
+            self._send_json(500, {"error": "Server is missing OPENROUTER_MODEL."})
+            return
+
+        user_content = build_swap_user_content(
+            {
+                "destination": destination,
+                "vibe": vibe,
+                "budget_max": budget_max,
+                "type": item_type,
+                "friends": friends,
+                "exclude_names": exclude_names,
+            }
+        )
+
+        try:
+            result = call_openrouter(
+                api_key, model, user_content, build_swap_system_prompt(item_type)
+            )
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", errors="replace")
+            self._send_json(502, {"error": f"OpenRouter request failed ({e.code}): {detail}"})
+            return
+        except urllib.error.URLError as e:
+            self._send_json(502, {"error": f"Could not reach OpenRouter: {e.reason}"})
+            return
+
+        usage = result.get("usage", {})
+        print(
+            f"Tokens in: {usage.get('prompt_tokens', 'unknown')} · "
+            f"Tokens out: {usage.get('completion_tokens', 'unknown')}",
+            flush=True,
+        )
+
+        content = result["choices"][0]["message"]["content"]
+        try:
+            parsed = json.loads(strip_code_fence(content))
+        except json.JSONDecodeError:
+            print("Model did not return valid JSON:\n", content)
+            self._send_json(
+                502, {"error": "The model didn't return valid JSON. Try again."}
+            )
+            return
+
+        if not parsed.get("found", False):
+            self._send_json(
+                200,
+                {
+                    "found": False,
+                    "message": parsed.get(
+                        "message", "Couldn't find a confident new alternative — try again."
+                    ),
+                },
+            )
+            return
+
+        item = parsed.get("item") or {}
+
+        if item_type != "stay" and not filter_over_budget([item], budget_max):
+            self._send_json(
+                200,
+                {
+                    "found": False,
+                    "message": "That suggestion didn't fit the group's budget — try again.",
+                },
+            )
+            return
+
+        if any(_names_are_similar(item.get("name"), existing) for existing in exclude_names):
+            self._send_json(
+                200,
+                {
+                    "found": False,
+                    "message": "That came back too similar to something already shown — "
+                               "try again.",
+                },
+            )
+            return
+
+        item_list = add_review_links(add_maps_links([item], destination), destination)
+        if item_type == "stay":
+            item_list = add_stay_photos(item_list)
+        else:
+            item_list = add_photos(item_list, item_type)
+
+        self._send_json(200, {"found": True, "item": item_list[0]})
 
     def log_message(self, format, *args):
         pass

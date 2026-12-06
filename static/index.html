@@ -374,6 +374,9 @@
     text-underline-offset: 3px;
   }
   .review-links a:hover { color: var(--brass-dark); text-decoration-color: var(--brass); }
+  .swap-row { margin-top: 14px; }
+  .swap-btn { font-size: 11px; padding: 6px 13px; }
+  .swap-message { font-size: 11px; color: var(--muted); font-style: italic; margin: 6px 0 0; }
   .vote-row { display: flex; gap: 8px; margin-top: 16px; }
   .vote-btn {
     font-size: 16px;
@@ -1062,6 +1065,7 @@
   let currentFriendProfiles = [];
   let currentFriendBudgets = []; // numeric "most I'd spend" per friend, same order as currentFriendLabels
   let currentNights = 1;
+  let currentVibe = "";
   const REVEAL_THRESHOLD = 0.75;
   const voteState = {}; // { "Friend 1": { "restaurant:Name": "up" | "down" } }
   const vetoState = {}; // { "Friend 1": "restaurant:Name" | undefined }
@@ -1532,6 +1536,125 @@
     refreshCardVoteUI();
   });
 
+  // Shared between initial render and "Swap this card" so both paths fill
+  // in a card's visible fields identically.
+  function populateCardContent(card, item, type) {
+    card.querySelector(".card-photo").src = item.photo_url || "";
+    card.querySelector(".card-photo").alt = (item.name || "Suggestion") + " — representative photo";
+    card.querySelector("h3").textContent = item.name || "Unnamed suggestion";
+    card.querySelector(".neighborhood").textContent = item.neighborhood || "";
+    card.querySelector(".price").textContent = item.price_level || "";
+    card.querySelector(".why").textContent = item.why_fits || "";
+    if (type === "stay") {
+      card.querySelector(".cost").textContent =
+        "Rough cost per person, per night: " + (item.cost_per_person_per_night || "unknown");
+    } else {
+      card.querySelector(".cost").textContent =
+        "Rough cost per person: " + (item.cost_per_person || "unknown");
+    }
+    card.querySelector(".maps-link").href = item.maps_url || "#";
+    card.querySelector(".google-link").href = item.google_url || "#";
+    card.querySelector(".yelp-link").href = item.yelp_url || "#";
+    card.querySelector(".tripadvisor-link").href = item.tripadvisor_url || "#";
+    const creditEl = card.querySelector(".photo-credit-line");
+    creditEl.innerHTML = "";
+    if (item.photo_credit_name && item.photo_credit_url) {
+      creditEl.appendChild(document.createTextNode("Photo by "));
+      const creditLink = document.createElement("a");
+      creditLink.href = item.photo_credit_url;
+      creditLink.target = "_blank";
+      creditLink.rel = "noopener";
+      creditLink.textContent = item.photo_credit_name;
+      creditEl.appendChild(creditLink);
+      creditEl.appendChild(document.createTextNode(" on Unsplash"));
+    }
+  }
+
+  // --- Swap this card: replace just one suggestion with a new real place
+  // in the same category that still fits the whole group and budget, and
+  // isn't a duplicate of anything already shown. Clears votes on that card
+  // since they were cast for the place that's now gone.
+  async function requestSwap(card, type) {
+    const btn = card.querySelector(".swap-btn");
+    const msgEl = card.querySelector(".swap-message");
+    const oldItemKey = card.dataset.itemKey;
+    const oldEntry = itemDataByKey[oldItemKey];
+    if (!oldEntry) return;
+
+    const excludeNames = Object.values(itemDataByKey)
+      .filter((entry) => entry.type === type)
+      .map((entry) => entry.item.name)
+      .filter(Boolean);
+
+    msgEl.textContent = "";
+    btn.disabled = true;
+    btn.textContent = "Swapping…";
+
+    if (window.posthog) {
+      posthog.capture("card_swap_requested", { old_name: oldEntry.item.name, type: type });
+    }
+
+    try {
+      const res = await fetch("/swap-card", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          destination: currentDestination,
+          vibe: currentVibe,
+          budget_max: currentBudgetMax,
+          type: type,
+          friends: currentFriendProfiles,
+          exclude_names: excludeNames,
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        msgEl.textContent = data.error || "Something went wrong.";
+        btn.disabled = false;
+        btn.textContent = "⇄ Swap this card";
+        return;
+      }
+
+      if (!data.found) {
+        msgEl.textContent = data.message || "Couldn't find a confident new alternative — try again.";
+        btn.disabled = false;
+        btn.textContent = "⇄ Swap this card";
+        return;
+      }
+
+      const newItem = data.item;
+      const newItemKey = type + ":" + (newItem.name || "unnamed-" + Date.now());
+
+      delete itemDataByKey[oldItemKey];
+      currentFriendLabels.forEach((label) => {
+        if (voteState[label]) delete voteState[label][oldItemKey];
+        if (vetoState[label] === oldItemKey) vetoState[label] = undefined;
+      });
+
+      card.dataset.itemKey = newItemKey;
+      itemDataByKey[newItemKey] = { item: newItem, type: type };
+      populateCardContent(card, newItem, type);
+
+      btn.disabled = false;
+      btn.textContent = "⇄ Swap this card";
+
+      if (window.posthog) {
+        posthog.capture("card_swapped", {
+          old_name: oldEntry.item.name,
+          new_name: newItem.name,
+          type: type,
+        });
+      }
+
+      refreshCardVoteUI();
+    } catch (err) {
+      msgEl.textContent = "Could not reach the server: " + err.message;
+      btn.disabled = false;
+      btn.textContent = "⇄ Swap this card";
+    }
+  }
+
   function renderCards(title, items, type) {
     const section = document.createElement("div");
     section.className = "results-section fade-section";
@@ -1560,6 +1683,10 @@
         '<a class="yelp-link" target="_blank" rel="noopener">Yelp</a>' +
         '<a class="tripadvisor-link" target="_blank" rel="noopener">Tripadvisor</a>' +
         '</div>' +
+        '<div class="swap-row">' +
+        '<button type="button" class="btn-ghost swap-btn">⇄ Swap this card</button>' +
+        '<p class="swap-message"></p>' +
+        '</div>' +
         '<p class="status-badge"></p>' +
         '<div class="vote-row">' +
         '<button type="button" class="vote-btn vote-up" aria-label="Thumbs up">👍</button>' +
@@ -1570,44 +1697,20 @@
         '<p class="photo-credit-line"></p>';
       card.dataset.itemKey = type + ":" + (item.name || "unnamed-" + i);
       itemDataByKey[card.dataset.itemKey] = { item: item, type: type };
-      card.querySelector(".card-photo").src = item.photo_url || "";
-      card.querySelector(".card-photo").alt = (item.name || "Suggestion") + " — representative photo";
-      card.querySelector("h3").textContent = item.name || "Unnamed suggestion";
-      card.querySelector(".neighborhood").textContent = item.neighborhood || "";
-      card.querySelector(".price").textContent = item.price_level || "";
-      card.querySelector(".why").textContent = item.why_fits || "";
-      if (type === "stay") {
-        card.querySelector(".cost").textContent =
-          "Rough cost per person, per night: " + (item.cost_per_person_per_night || "unknown");
-      } else {
-        card.querySelector(".cost").textContent =
-          "Rough cost per person: " + (item.cost_per_person || "unknown");
-      }
-      card.querySelector(".maps-link").href = item.maps_url || "#";
-      card.querySelector(".google-link").href = item.google_url || "#";
-      card.querySelector(".yelp-link").href = item.yelp_url || "#";
-      card.querySelector(".tripadvisor-link").href = item.tripadvisor_url || "#";
-      const creditEl = card.querySelector(".photo-credit-line");
-      if (item.photo_credit_name && item.photo_credit_url) {
-        creditEl.appendChild(document.createTextNode("Photo by "));
-        const creditLink = document.createElement("a");
-        creditLink.href = item.photo_credit_url;
-        creditLink.target = "_blank";
-        creditLink.rel = "noopener";
-        creditLink.textContent = item.photo_credit_name;
-        creditEl.appendChild(creditLink);
-        creditEl.appendChild(document.createTextNode(" on Unsplash"));
-      }
+      populateCardContent(card, item, type);
 
-      const itemKey = card.dataset.itemKey;
-
+      // Read the card's current itemKey/item live (via itemDataByKey)
+      // rather than closing over this render's values, so these handlers
+      // keep working correctly after "Swap this card" changes the card
+      // underneath them.
       function recordVote(vote) {
         if (!currentVotingAs) return;
+        const liveItemKey = card.dataset.itemKey;
         if (!voteState[currentVotingAs]) voteState[currentVotingAs] = {};
-        voteState[currentVotingAs][itemKey] = vote;
+        voteState[currentVotingAs][liveItemKey] = vote;
         if (window.posthog) {
           posthog.capture("suggestion_voted", {
-            place_name: item.name,
+            place_name: itemDataByKey[liveItemKey].item.name,
             type: type,
             vote: vote,
             friend: currentVotingAs,
@@ -1618,11 +1721,12 @@
 
       function toggleVeto() {
         if (!currentVotingAs) return;
-        const alreadyVetoedHere = vetoState[currentVotingAs] === itemKey;
-        vetoState[currentVotingAs] = alreadyVetoedHere ? undefined : itemKey;
+        const liveItemKey = card.dataset.itemKey;
+        const alreadyVetoedHere = vetoState[currentVotingAs] === liveItemKey;
+        vetoState[currentVotingAs] = alreadyVetoedHere ? undefined : liveItemKey;
         if (!alreadyVetoedHere && window.posthog) {
           posthog.capture("suggestion_vetoed", {
-            place_name: item.name,
+            place_name: itemDataByKey[liveItemKey].item.name,
             type: type,
             friend: currentVotingAs,
           });
@@ -1633,6 +1737,7 @@
       card.querySelector(".vote-up").addEventListener("click", () => recordVote("up"));
       card.querySelector(".vote-down").addEventListener("click", () => recordVote("down"));
       card.querySelector(".veto-btn").addEventListener("click", toggleVeto);
+      card.querySelector(".swap-btn").addEventListener("click", () => requestSwap(card, type));
 
       grid.appendChild(card);
     });
@@ -1729,6 +1834,7 @@
 
       currentDestination = payload.destination;
       currentBudgetMax = payload.budget_max;
+      currentVibe = payload.vibe;
       currentFriendProfiles = friends;
       currentFriendBudgets = friendBudgets;
       currentNights = Math.max(
