@@ -7,6 +7,19 @@ Use this as a scratchpad if helpful. Publish the required PRD and Build 1 log on
 
 ---
 
+## Build 5 Update (Dec 7, 2026)
+
+The published, authoritative PRD lives on `docs/index.html` and is updated weekly — this note just keeps this scratchpad from going stale. The Build 1 draft below is historical; see the live PRD for current scope.
+
+- **Positioning:** Other apps help you organize a trip. Fernweh helps your group agree on one.
+- **Core workflow now shipped:** Trip setup, per-friend profiles with names and budgets, AI suggestions for stays, restaurants, and activities, a swipe deck with blind voting and one veto per friend, group results (Everyone's in / Split decision / Pass), a compromise finder, a budget fairness check, swap a card, booking with verified links and ready-to-send reservation requests, and My trips saved on the device.
+- **Hosting and ops:** Render free tier, server-side key, per-IP and global rate limits, a threaded server for concurrent users, and a $5 OpenRouter spending cap. Build and runtime logs live in the Render dashboard. Rollback tested: rolled back to the previous deploy and the site was live again in about 1 minute.
+- **Model and cost:** Switched from a free model (hit its daily quota during testing) to `google/gemini-3.8-flash`. About 1,500 input and 8,200 output tokens per trip plan, about $0.016 per plan. At 100 plans a day, about $48/month.
+- **Riskiest assumption, updated:** AI can still invent or misplace places. Mitigations: the eval set (64 → 77/80), assumptions shown to users, Google/Yelp/Tripadvisor verify links, and verified booking links with search fallbacks. Next fix: real place data and photos via Google Places.
+- **User evidence:** An outside tester completed the flow unassisted on the live app (tracked in PostHog). She liked the concept but said the look felt plain, which led to a contrast-and-depth pass: deep green card headers, layered cards with shadows, a dark home-page band.
+
+---
+
 ## 1. Who is it for?
 *Name a specific person or role you have direct access to (not a broad demographic). Who will actually test and use this before Demo Day?*
 

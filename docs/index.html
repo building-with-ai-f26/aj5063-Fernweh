@@ -139,7 +139,7 @@
       padding: 8px;
       margin: 8px 0 16px;
     }
-    .image-frame img { display: block; width: 100%; }
+    .image-frame img, .image-frame video { display: block; width: 100%; }
     .grid-2 {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -208,10 +208,16 @@
       <p class="section-label">Product Showcase</p>
       <h2>Prototype / Live App / 2-Min Video</h2>
       <p>
-        <strong>Current Status:</strong> Build 3: live on Render.<br />
+        <strong>Current Status:</strong> Build 5: live on Render.<br />
         <strong>Live App:</strong> <a href="https://aj5063-fernweh.onrender.com" target="_blank" rel="noopener">aj5063-fernweh.onrender.com</a><br />
         <strong>Demo:</strong> Enter trip details and each friend's profile, get 8 restaurants and 8 activities as cards with cost per person, a Google Maps verify link, and thumbs up/down voting.
       </p>
+      <div class="image-frame">
+        <video controls playsinline preload="metadata">
+          <source src="fernweh-demo.mov" type="video/mp4">
+          Your browser doesn't support embedded video — <a href="fernweh-demo.mov">watch the demo directly</a>.
+        </video>
+      </div>
       <div class="image-frame">
         <img src="fernweh-app.png" alt="Fernweh web app showing a trip form and restaurant and activity result cards with price level, why it fits the group, cost per person, a Google Maps verify link, and thumbs up/down voting buttons" />
       </div>
@@ -225,6 +231,7 @@
       <p class="section-label">Living PRD</p>
       <h2>Product Requirements Document</h2>
       <p class="meta">Updated every week as we test with real users and learn what works.</p>
+      <p><strong>Positioning:</strong> Other apps help you organize a trip. Fernweh helps your group agree on one.</p>
 
       <h3>1. Target User & The Job to Be Done</h3>
       <p><strong>Who is this for?</strong> Me, as the person who usually organizes group trips with friends. I'll reach testers through our group chat.</p>
@@ -233,39 +240,45 @@
 
       <h3>2. Scope & Explicit Non-Goals</h3>
       <ul>
-        <li><strong>In Scope (Core Workflow):</strong> Trip setup, per-friend profiles via the trip link, AI-suggested restaurant and activity options, group swiping, and a results view with matches.</li>
+        <li><strong>In Scope (Core Workflow, shipped as of Build 5):</strong> Trip setup, per-friend profiles with names and budgets, AI suggestions for stays, restaurants, and activities, a swipe deck with blind voting and one veto per friend, group results (Everyone's in / Split decision / Pass), a compromise finder, a budget fairness check, swap a card, booking with verified links and ready-to-send reservation requests, and My trips saved on the device.</li>
         <li><strong>Out of Scope #1:</strong> Booking or paying for anything inside the app.</li>
         <li><strong>Out of Scope #2:</strong> Direct connections to Airbnb, VRBO, OpenTable, or Resy — stays are added as pasted links.</li>
-        <li><strong>Out of Scope #3:</strong> User accounts and profiles saved across trips — each friend fills out a quick profile per trip through the shared link.</li>
-        <li><strong>Shipped:</strong> Structured friend profiles, hotel suggestions, a group decision view, and veto tokens — see the full <a href="https://github.com/building-with-ai-f26/aj5063-Fernweh/blob/main/ROADMAP.md" target="_blank" rel="noopener">roadmap</a> for what's planned through Build 5.</li>
+        <li><strong>Out of Scope #3:</strong> User accounts and profiles saved across trips — "My trips" (Build 5) is local to the device, not a server-side account.</li>
+        <li><strong>Next:</strong> Real place photos via Google Places API, replacing the AI-only typographic cards — see the full <a href="https://github.com/building-with-ai-f26/aj5063-Fernweh/blob/main/ROADMAP.md" target="_blank" rel="noopener">roadmap</a> for what's left.</li>
       </ul>
 
       <h3>3. How It Works Under the Hood & Riskiest Assumption (Week 2+)</h3>
       <p><strong>Riskiest Assumption:</strong> AI can suggest real, relevant places that fit a whole group's mixed preferences.</p>
-      <p><strong>How we're testing it (Build 4):</strong> A 10-case rubric eval (5 normal, 3 messy, 2 adversarial trips — see <a href="#build4-eval">Output Quality</a> below) found the AI invents or misplaces places, especially with vague input: a fictional "Atlantis" trip got 16 invented restaurants, and a vague "somewhere warm, cheap, fun" trip silently picked a destination with several unconfirmed venue names. Changes made: an assumptions note shown to users, refusing fictional destinations, "leave a slot out rather than guess" instead of inventing, and budget and duplicate checks in code after the AI responds. Score: 64/80 → 77/80. This supersedes the informal single-trip spot-check from Build 2. Remaining risk: neighborhood labels are sometimes still wrong even when the place itself is real — the real fix is real place data from a places API, on the roadmap for Build 5.</p>
+      <p><strong>How we're testing it (Build 4):</strong> A 10-case rubric eval (5 normal, 3 messy, 2 adversarial trips — see <a href="#build4-eval">Output Quality</a> below) found the AI invents or misplaces places, especially with vague input: a fictional "Atlantis" trip got 16 invented restaurants, and a vague "somewhere warm, cheap, fun" trip silently picked a destination with several unconfirmed venue names. Changes made: an assumptions note shown to users, refusing fictional destinations, "leave a slot out rather than guess" instead of inventing, and budget and duplicate checks in code after the AI responds. Score: 64/80 → 77/80. This supersedes the informal single-trip spot-check from Build 2. Remaining risk: neighborhood labels are sometimes still wrong even when the place itself is real — the real fix is real place data from a places API, still on the roadmap.</p>
+      <p><strong>Build 5 mitigations:</strong> The same eval set (64/80 → 77/80), assumptions still shown to users, and Google/Yelp/Tripadvisor verify links on every card, now joined by verified booking links — an AI web search confirms the restaurant, activity, or hotel's actual booking page before it's shown, with a code-built Google-search fallback whenever nothing can be confirmed. <strong>Next fix:</strong> real place data and photos via Google Places API, replacing the AI-only typographic cards — the most direct fix for the neighborhood/fabrication issues that remain.</p>
+      <p><strong>User evidence (Build 5):</strong> An outside tester completed the full flow unassisted on the live app (tracked in PostHog). She liked the concept, but said the look felt plain — which led to a contrast-and-depth design pass: deep cypress card headers, layered cards with shadows, and a dark band on the home page.</p>
       <p><strong>How it works:</strong> Browser form (frontend, static/index.html) → local Python server (backend, app.py, reads the OpenRouter key from .env) → AI model via OpenRouter → JSON back to the browser, shown as cards. The key never reaches the browser.</p>
 
       <h3>4. Unit Economics & Analytics Snapshot (Updated Weekly)</h3>
       <div class="grid-2">
         <div class="stat-box">
           <div class="stat-label">Cumulative Build Spend</div>
-          <div class="stat-value">$0.00</div>
+          <div class="stat-value">$0.21</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Model (Build 5)</div>
+          <div class="stat-value">google/gemini-3.8-flash — switched off a free model after it hit its daily quota mid-testing</div>
         </div>
         <div class="stat-box">
           <div class="stat-label">Tokens per Run</div>
-          <div class="stat-value">429 in · 4,472 out (mostly output — the 16 cards)</div>
+          <div class="stat-value">~1,500 in · ~8,200 out per trip plan</div>
         </div>
         <div class="stat-box">
           <div class="stat-label">Est. Cost Per User Run</div>
-          <div class="stat-value">$0 (free model) · ~$0.007 on a cheap paid model ($0.50 / $1.50 per M tokens)</div>
+          <div class="stat-value">~$0.016 per trip plan ($0.375 / $1.875 per M tokens)</div>
         </div>
         <div class="stat-box">
           <div class="stat-label">Est. Monthly Cost</div>
-          <div class="stat-value">~$21/mo at 100 runs/day (paid-model estimate)</div>
+          <div class="stat-value">~$48/mo at 100 plans/day</div>
         </div>
         <div class="stat-box">
-          <div class="stat-label">User Evidence (Analytics from Build 2)</div>
-          <div class="stat-value">[Not yet measured]</div>
+          <div class="stat-label">User Evidence (Build 5)</div>
+          <div class="stat-value">Outside tester completed the flow unassisted, tracked in PostHog — see §3</div>
         </div>
         <div class="stat-box">
           <div class="stat-label">Sponsor Call (Week 6)</div>
@@ -273,10 +286,11 @@
         </div>
       </div>
 
-      <h3>5. Hosting, Data & Security (Build 3)</h3>
-      <p><strong>Hosting:</strong> Render (free/Beginner tier), live at <a href="https://aj5063-fernweh.onrender.com" target="_blank" rel="noopener">aj5063-fernweh.onrender.com</a>.</p>
-      <p><strong>Database:</strong> None — nothing is saved. Every trip request is processed in memory and discarded.</p>
+      <h3>5. Hosting, Data & Security (through Build 5)</h3>
+      <p><strong>Hosting:</strong> Render (free/Beginner tier), live at <a href="https://aj5063-fernweh.onrender.com" target="_blank" rel="noopener">aj5063-fernweh.onrender.com</a>. The server is threaded (Build 5: switched to <code>ThreadingHTTPServer</code>), so multiple friends can plan, vote, swap, and book at the same time without one slow AI call blocking everyone else.</p>
+      <p><strong>Database:</strong> None server-side — every trip request is processed in memory and discarded. "My trips" (Build 5) is saved client-side only, in the browser's localStorage, so a plan survives a reload on the same device but isn't synced anywhere.</p>
       <p><strong>Security choices:</strong> The OpenRouter key stays on the server and is never sent to the browser. Requests are capped by a per-IP limit (10/minute) and a global limit (30/minute across all visitors) to bound cost from abuse, plus hard caps on input sizes. The OpenRouter key also has a $5 spending cap as a hard ceiling. Full write-up: <a href="https://github.com/building-with-ai-f26/aj5063-Fernweh/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>.</p>
+      <p><strong>Ops (Build 5):</strong> Build and runtime logs are available in the Render dashboard. Rollback tested: rolled back to the previous deploy on Render, and the site was live again in about 1 minute.</p>
       <div class="image-frame">
         <img src="posthog-live.png" alt="PostHog Activity view showing live events from the deployed Fernweh app, including suggestion_voted and button click events" />
       </div>
@@ -385,9 +399,10 @@
       <div class="log-entry">
         <h3>Build 5 · Ship.installer: Launch Ops, Rollback Check & 2-Min Video (Due Dec 7)</h3>
         <ul>
-          <li><strong>Launch Ops & Safety:</strong> [Verified no exposed keys, set spend cap, tested 2-minute rollback]</li>
-          <li><strong>2-Minute Video & Final Polish:</strong> [Link/embed above]</li>
-          <li><strong>Cost & time this week:</strong> $[0.00] · [0] hours</li>
+          <li><strong>What shipped:</strong> Swipe-deck voting with blind voting and one veto per friend, a compromise finder, a budget fairness check, "swap this card," a bookings page with verified links and ready-to-send reservation requests, a multi-page concierge journey (The Trip → The Party → The Vote → The Verdict → The Bookings) with My trips saved on the device, a full luxury redesign (design tokens, Newsreader/Hanken Grotesk, typographic cards, friend names, a contrast-and-depth pass), a switch to a paid model, a tested rollback, and this build's product video.</li>
+          <li><strong>Things learned with AI:</strong> Big UI changes need a checkpoint commit first, so a bad pass can be undone cleanly. A free model's daily quota can take down a live demo with no warning. The AI's own eval scores still need a human spot-check. Blind voting turned out to matter as much as the AI's suggestions — a stuck UI bug that silently blocked voting was a bigger risk to the product than any suggestion-quality issue.</li>
+          <li><strong>What broke / changed in PRD:</strong> Laptop sleep and coding-session limits interrupted the agent mid-task more than once. A stuck "swap this card" request could disable voting for the rest of the session with no timeout — found and fixed (30-second cap, never blocks voting again). The free OpenRouter model ran out of its daily quota during testing, so the model switched to a paid one (<code>google/gemini-3.8-flash</code>).</li>
+          <li><strong>Cost & time this week:</strong> $0.21 · 7 hours</li>
         </ul>
       </div>
     </section>
