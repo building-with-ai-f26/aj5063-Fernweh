@@ -787,11 +787,164 @@
   .trip-row-meta { font-size: 12px; color: var(--ink-3); margin: 0; font-variant-numeric: tabular-nums; }
   .trip-delete-btn { font-size: 12px; min-height: 40px; padding: 0 16px; flex-shrink: 0; }
 
+  /* ---- 03 The Vote: swipe deck ---- */
+  .deck-tabs { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 20px; flex-wrap: wrap; }
+  .deck-tabs-group { display: flex; gap: 4px; background: var(--stone); border-radius: 999px; padding: 4px; }
+  .deck-tab {
+    font-family: 'Hanken Grotesk', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 8px 16px;
+    min-height: 36px;
+    border-radius: 999px;
+    border: none;
+    background: none;
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+  .deck-tab.active { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(31,27,22,.1); }
+  .deck-counter { margin: 0; font-size: 12px; color: var(--ink-3); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+  .deck-container { display: none; }
+  .deck-container.visible { display: block; }
+
+  .deck-stage { position: relative; min-height: 560px; margin: 0 auto 22px; max-width: 440px; }
+  @media (max-width: 640px) { .deck-stage { min-height: 540px; } }
+
+  .card.deck-card {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: calc(100% - 20px);
+    min-height: 480px;
+    transform: translateX(-50%);
+    border: none;
+    border-radius: 20px;
+    box-shadow: 0 1px 2px rgba(31, 27, 22, .06), 0 12px 32px -12px rgba(31, 27, 22, .22);
+    padding: 24px 24px 28px;
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+    transition: transform 250ms cubic-bezier(.22,1,.36,1);
+    z-index: 3;
+  }
+  @media (min-width: 461px) { .card.deck-card { width: 440px; } }
+  .card.deck-card.dragging { transition: none; cursor: grabbing; }
+  .card.deck-card[data-depth="1"] { transform: translateX(-50%) translateY(10px) scale(.96); z-index: 2; pointer-events: none; }
+  .card.deck-card[data-depth="2"] { transform: translateX(-50%) translateY(20px) scale(.92); z-index: 1; pointer-events: none; }
+  .deck-card .card-photo-frame { margin: -24px -24px 20px; width: calc(100% + 48px); }
+
+  .deck-stamp {
+    position: absolute;
+    top: 22px;
+    z-index: 10;
+    padding: 8px 20px;
+    border-radius: 999px;
+    font-family: 'Newsreader', Georgia, serif;
+    font-style: italic;
+    font-weight: 500;
+    font-size: 22px;
+    opacity: 0;
+    pointer-events: none;
+    letter-spacing: 0.02em;
+  }
+  .deck-stamp.yes { left: 20px; background: var(--cypress); color: #fff; transform: rotate(-10deg); }
+  .deck-stamp.pass { right: 20px; background: var(--paper); color: var(--ink); border: 2px solid var(--ink); transform: rotate(10deg); }
+
+  .deck-empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 0 24px;
+  }
+  .deck-empty p { color: var(--ink-2); font-size: 15px; margin: 0; max-width: 320px; }
+  .deck-end { flex-direction: column; gap: 10px; }
+  .deck-end-message { font-family: 'Newsreader', Georgia, serif; font-style: italic; font-size: 19px !important; color: var(--ink) !important; max-width: 300px; }
+  .deck-end-progress { font-size: 13px !important; color: var(--ink-3) !important; font-style: italic; }
+
+  .deck-controls { display: flex; align-items: center; justify-content: center; gap: 28px; margin: 10px 0 14px; }
+  .deck-circle-btn { border-radius: 50%; border: 1px solid var(--line-strong); background: var(--surface); display: flex; align-items: center; justify-content: center; font-size: 22px; cursor: pointer; color: var(--ink-2); }
+  .deck-circle-btn.pass { width: 56px; height: 56px; }
+  .deck-circle-btn.pass:hover:not(:disabled) { border-color: var(--clay); color: var(--clay); }
+  .deck-circle-btn.yes { width: 64px; height: 64px; background: var(--cypress); border: none; color: #fff; font-size: 26px; }
+  .deck-circle-btn.yes:hover:not(:disabled) { background: var(--cypress-dark); }
+  .deck-circle-btn:active:not(:disabled) { transform: scale(.94); }
+  .deck-undo-btn { font-size: 13px; font-weight: 500; color: var(--ink-2); background: none; border: none; cursor: pointer; padding: 10px 6px; }
+  .deck-undo-btn:hover:not(:disabled) { color: var(--ink); }
+  .deck-secondary-actions { display: flex; justify-content: center; gap: 22px; align-items: center; flex-wrap: wrap; }
+  .deck-text-btn {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-3);
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 8px 4px;
+    text-decoration: underline;
+    text-decoration-color: var(--line);
+    text-underline-offset: 3px;
+  }
+  .deck-text-btn:hover:not(:disabled) { color: var(--cypress-dark); text-decoration-color: var(--cypress); }
+  .deck-swap-message { font-size: 12px; color: var(--ink-3); font-style: italic; margin: 6px 0 0; text-align: center; }
+
+  /* Detail sheet: bottom sheet on phone, centered dialog on desktop */
+  .card-detail-dialog {
+    border: none;
+    border-radius: 20px;
+    padding: 0;
+    max-width: 560px;
+    width: calc(100% - 48px);
+    background: var(--surface);
+    box-shadow: 0 1px 2px rgba(31, 27, 22, .06), 0 12px 32px -12px rgba(31, 27, 22, .22);
+  }
+  .card-detail-dialog::backdrop { background: rgba(31, 27, 22, .45); }
+  .card-detail-inner { position: relative; padding: 26px 28px 28px; }
+  .card-detail-inner .card-photo-frame { margin: -26px -28px 18px; width: calc(100% + 56px); }
+  .card-detail-close {
+    position: absolute;
+    z-index: 2;
+    top: 14px;
+    right: 14px;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1px solid var(--line-strong);
+    background: var(--surface);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    color: var(--ink-2);
+  }
+  @media (max-width: 640px) {
+    .card-detail-dialog {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      margin: 0;
+      width: 100%;
+      max-width: 100%;
+      max-height: 82vh;
+      overflow-y: auto;
+      border-radius: 20px 20px 0 0;
+    }
+    .card-detail-dialog[open] { animation: sheetUp 220ms ease both; }
+  }
+  @keyframes sheetUp {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .page.active { animation: pageEnterReduced 250ms ease both; }
     .fade-section { transition: none; opacity: 1; transform: none; }
     .fade-in { animation: none; }
     .loading-dot, .skeleton-block { animation: none; opacity: 0.85; }
+    .card.deck-card, .card.deck-card.dragging { transition: none; }
+    .deck-stamp { transition: none; }
+    .card-detail-dialog[open] { animation: none; }
   }
   @keyframes pageEnterReduced {
     from { opacity: 0; }
@@ -1101,12 +1254,57 @@
         </div>
         <div id="results"></div>
 
+        <div id="deck-container" class="deck-container">
+          <div class="deck-tabs">
+            <div class="deck-tabs-group">
+              <button type="button" class="deck-tab" data-category="stay">Stays</button>
+              <button type="button" class="deck-tab" data-category="restaurant">Food</button>
+              <button type="button" class="deck-tab" data-category="activity">Things to do</button>
+            </div>
+            <p class="deck-counter" id="deck-counter">0 of 0</p>
+          </div>
+
+          <div id="deck-stage" class="deck-stage"></div>
+
+          <div class="deck-controls">
+            <button type="button" id="deck-pass-btn" class="deck-circle-btn pass" aria-label="Pass">✕</button>
+            <button type="button" id="deck-undo-btn" class="deck-undo-btn" disabled>Undo</button>
+            <button type="button" id="deck-yes-btn" class="deck-circle-btn yes" aria-label="Yes">♥</button>
+          </div>
+          <div class="deck-secondary-actions">
+            <button type="button" id="deck-veto-btn" class="deck-text-btn">🚫 Veto</button>
+            <button type="button" id="deck-swap-btn" class="deck-text-btn">⇄ Swap this card</button>
+          </div>
+          <p id="deck-swap-message" class="deck-swap-message"></p>
+        </div>
+
         <div class="page-nav">
           <button type="button" id="vote-back" class="btn-back">Back</button>
           <button type="button" id="vote-next" class="btn-primary" disabled>Reveal the verdict →</button>
         </div>
       </div>
     </section>
+
+    <dialog id="card-detail-dialog" class="card-detail-dialog">
+      <div class="card-detail-inner">
+        <button type="button" id="card-detail-close" class="card-detail-close" aria-label="Close">✕</button>
+        <div class="card-photo-frame">
+          <div class="card-typo-top-row">
+            <p class="card-typo-eyebrow" id="detail-eyebrow"></p>
+          </div>
+          <p class="card-typo-name" id="detail-name"></p>
+        </div>
+        <p class="price" id="detail-price"></p>
+        <p class="why" id="detail-why"></p>
+        <p class="cost" id="detail-cost"></p>
+        <a class="maps-link" id="detail-maps" target="_blank" rel="noopener">Verify on Google Maps →</a>
+        <div class="review-links">
+          <a class="google-link" id="detail-google" target="_blank" rel="noopener">Google</a>
+          <a class="yelp-link" id="detail-yelp" target="_blank" rel="noopener">Yelp</a>
+          <a class="tripadvisor-link" id="detail-tripadvisor" target="_blank" rel="noopener">Tripadvisor</a>
+        </div>
+      </div>
+    </dialog>
 
     <section id="page-verdict" class="page">
       <div class="photo-band" style="background-image: url('https://images.unsplash.com/photo-1746131272890-6f7f2678743c?fm=jpg&q=70&w=2000&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D')">
@@ -1712,6 +1910,14 @@
   const vetoState = {}; // { "Friend 1": "restaurant:Name" | undefined }
   const itemDataByKey = {}; // { "restaurant:Name": { item: {...}, type: "restaurant" } }
 
+  // --- Swipe deck (The Vote): one ordered key list per category. A
+  // friend's position in a category's deck is never stored — it's always
+  // derived from voteState/vetoState (the count of leading decided items),
+  // so undo, swap, and resuming a saved trip can't drift out of sync with it.
+  const categoryKeys = { stay: [], restaurant: [], activity: [] };
+  let currentCategory = "stay";
+  let lastUndo = null; // single-level undo: { friend, category, itemKey, hadVoteKey, prevVoteValue, prevVeto }
+
   // --- Book your trip: a "Book" link per item (lazily searched + verified
   // server-side only on click, then cached client- and server-side), plus a
   // ready-to-send reservation request for restaurants and an in-page
@@ -1907,28 +2113,23 @@
     document.getElementById("voting-switcher").classList.add("visible");
     updateVetoStatus();
 
-    const resultsEl = document.getElementById("results");
-    resultsEl.innerHTML = "";
+    document.getElementById("results").innerHTML = "";
     const items = trip.items || { stay: [], restaurant: [], activity: [] };
-    resultsEl.appendChild(
-      renderCards("Stays", items.stay.map((e) => e.item), "stay", items.stay.map((e) => e.key))
+    setCategoryItems("stay", items.stay.map((e) => e.item), items.stay.map((e) => e.key));
+    setCategoryItems(
+      "restaurant",
+      items.restaurant.map((e) => e.item),
+      items.restaurant.map((e) => e.key)
     );
-    resultsEl.appendChild(
-      renderCards(
-        "Restaurants",
-        items.restaurant.map((e) => e.item),
-        "restaurant",
-        items.restaurant.map((e) => e.key)
-      )
+    setCategoryItems(
+      "activity",
+      items.activity.map((e) => e.item),
+      items.activity.map((e) => e.key)
     );
-    resultsEl.appendChild(
-      renderCards(
-        "Activities",
-        items.activity.map((e) => e.item),
-        "activity",
-        items.activity.map((e) => e.key)
-      )
-    );
+    currentCategory = "stay";
+    lastUndo = null;
+    updateDeckTabsUI();
+    document.getElementById("deck-container").classList.add("visible");
 
     maxStepReached = Math.max(maxStepReached, resultsRevealed ? 5 : 3);
     refreshCardVoteUI();
@@ -1976,6 +2177,11 @@
     for (const k in bookingLinkCache) delete bookingLinkCache[k];
     for (const k in bookingChecklistChecked) delete bookingChecklistChecked[k];
     for (const k in reservationFieldState) delete reservationFieldState[k];
+    categoryKeys.stay = [];
+    categoryKeys.restaurant = [];
+    categoryKeys.activity = [];
+    currentCategory = "stay";
+    lastUndo = null;
 
     document.getElementById("results").innerHTML = "";
     document.getElementById("group-results").innerHTML = "";
@@ -1983,6 +2189,9 @@
     document.getElementById("booking-section").innerHTML = "";
     document.getElementById("voting-switcher").classList.remove("visible");
     document.getElementById("voting-progress-row").classList.remove("visible");
+    document.getElementById("deck-container").classList.remove("visible");
+    document.getElementById("deck-stage").innerHTML = "";
+    document.getElementById("deck-swap-message").textContent = "";
     document.getElementById("plan-message").textContent = "";
     document.getElementById("plan-message").classList.remove("visible");
     document.getElementById("assumptions-note").innerHTML = "";
@@ -2011,7 +2220,16 @@
   }
 
   function allItemKeys() {
-    return Array.from(document.querySelectorAll(".card")).map((c) => c.dataset.itemKey);
+    return Object.keys(itemDataByKey);
+  }
+
+  function buildProgressText() {
+    const finished = computeFinishedFriends();
+    const total = currentFriendLabels.length;
+    return (
+      finished.length + " of " + total + " friend" + (total === 1 ? "" : "s") +
+      " " + (finished.length === 1 ? "has" : "have") + " finished voting."
+    );
   }
 
   function computeFinishedFriends() {
@@ -2058,9 +2276,7 @@
 
     const finished = computeFinishedFriends();
     const total = currentFriendLabels.length;
-    document.getElementById("voting-progress").textContent =
-      finished.length + " of " + total + " friend" + (total === 1 ? "" : "s") +
-      " " + (finished.length === 1 ? "has" : "have") + " finished voting.";
+    document.getElementById("voting-progress").textContent = buildProgressText();
 
     nextBtn.textContent = "Reveal the verdict →";
     nextBtn.disabled = allItemKeys().length === 0 || finished.length / total < REVEAL_THRESHOLD;
@@ -2142,8 +2358,7 @@
 
   function computePlanCostPerPerson() {
     let total = 0;
-    document.querySelectorAll(".card").forEach((card) => {
-      const itemKey = card.dataset.itemKey;
+    Object.keys(itemDataByKey).forEach((itemKey) => {
       if (computeItemStatus(itemKey) !== "everyone-in") return;
       const entry = itemDataByKey[itemKey];
       if (!entry) return;
@@ -2202,23 +2417,23 @@
 
   function renderGroupResults() {
     const container = document.getElementById("group-results");
-    const cards = document.querySelectorAll(".card");
-    if (!resultsRevealed || cards.length === 0) {
+    const itemKeys = Object.keys(itemDataByKey);
+    if (!resultsRevealed || itemKeys.length === 0) {
       container.classList.remove("visible");
       return;
     }
 
     const buckets = { "everyone-in": [], split: [], pass: [] };
     let pendingCount = 0;
-    cards.forEach((card) => {
-      const status = computeItemStatus(card.dataset.itemKey);
+    itemKeys.forEach((itemKey) => {
+      const status = computeItemStatus(itemKey);
       if (status === "pending") {
         pendingCount++;
       } else {
-        const entry = itemDataByKey[card.dataset.itemKey];
+        const entry = itemDataByKey[itemKey];
         buckets[status].push({
           name: (entry && entry.item.name) || "Unnamed suggestion",
-          itemKey: card.dataset.itemKey,
+          itemKey: itemKey,
         });
       }
     });
@@ -2692,8 +2907,7 @@
     }
 
     const groups = { stay: [], restaurant: [], activity: [] };
-    document.querySelectorAll(".card").forEach((card) => {
-      const itemKey = card.dataset.itemKey;
+    Object.keys(itemDataByKey).forEach((itemKey) => {
       if (computeItemStatus(itemKey) !== "everyone-in") return;
       const entry = itemDataByKey[itemKey];
       if (!entry) return;
@@ -2742,40 +2956,7 @@
 
   function refreshCardVoteUI() {
     updateVetoStatus();
-    document.querySelectorAll(".card").forEach((card) => {
-      const itemKey = card.dataset.itemKey;
-      const myVote = currentVotingAs && voteState[currentVotingAs]
-        ? voteState[currentVotingAs][itemKey]
-        : null;
-      card.querySelector(".vote-up").classList.toggle("active", myVote === "up");
-      card.querySelector(".vote-down").classList.toggle("active", myVote === "down");
-
-      const vetoBtn = card.querySelector(".veto-btn");
-      vetoBtn.classList.toggle("active", vetoState[currentVotingAs] === itemKey);
-
-      const indicator = card.querySelector(".veto-indicator");
-      const badge = card.querySelector(".status-badge");
-      if (resultsRevealed) {
-        const vetoedBy = currentFriendLabels.find((friend) => vetoState[friend] === itemKey);
-        if (vetoedBy) {
-          indicator.textContent = "Vetoed by " + displayNameFor(vetoedBy);
-          indicator.classList.add("visible");
-        } else {
-          indicator.textContent = "";
-          indicator.classList.remove("visible");
-        }
-
-        const status = computeItemStatus(itemKey);
-        badge.className = "status-badge" + (status === "pending" ? "" : " " + status);
-        badge.textContent = status === "pending" ? "" : STATUS_LABELS[status];
-      } else {
-        // Blind voting: no cross-friend info shown until reveal.
-        indicator.textContent = "";
-        indicator.classList.remove("visible");
-        badge.className = "status-badge";
-        badge.textContent = "";
-      }
-    });
+    renderDeckStage();
     renderGroupResults();
     renderBookingSection();
     updateVotingProgress();
@@ -2788,6 +2969,7 @@
     for (const key in voteState) delete voteState[key];
     for (const key in vetoState) delete vetoState[key];
     for (const key in itemDataByKey) delete itemDataByKey[key];
+    lastUndo = null;
 
     const select = document.getElementById("voting-as-select");
     select.innerHTML = "";
@@ -2807,6 +2989,7 @@
 
   document.getElementById("voting-as-select").addEventListener("change", (e) => {
     currentVotingAs = e.target.value;
+    lastUndo = null;
     if (window.posthog) posthog.capture("voting_as_switched", { friend: currentVotingAs });
     refreshCardVoteUI();
   });
@@ -2815,10 +2998,10 @@
     return type === "stay" ? "Stay" : type === "restaurant" ? "Restaurant" : "Activity";
   }
 
-  // Shared between initial render and "Swap this card" so both paths fill
-  // in a card's visible fields identically. Cards show a typographic
-  // placeholder (name, category, neighborhood, numeral) instead of a stock
-  // photo, since a representative photo isn't the actual place.
+  // Populates a deck card's typographic frame (eyebrow, numeral, name) plus
+  // the price/why/cost that stay visible on the card itself. The Maps/
+  // Google/Yelp/Tripadvisor review links live only in the detail sheet now,
+  // to keep the swipeable card itself uncluttered.
   function populateCardContent(card, item, type) {
     const eyebrowParts = [typeLabelFor(type)];
     if (item.neighborhood) eyebrowParts.push(item.neighborhood);
@@ -2834,35 +3017,353 @@
       card.querySelector(".cost").textContent =
         "Rough cost per person: " + (item.cost_per_person || "unknown");
     }
-    card.querySelector(".maps-link").href = item.maps_url || "#";
-    card.querySelector(".google-link").href = item.google_url || "#";
-    card.querySelector(".yelp-link").href = item.yelp_url || "#";
-    card.querySelector(".tripadvisor-link").href = item.tripadvisor_url || "#";
   }
 
-  // --- Swap this card: replace just one suggestion with a new real place
-  // in the same category that still fits the whole group and budget, and
-  // isn't a duplicate of anything already shown. Clears votes on that card
-  // since they were cast for the place that's now gone.
-  async function requestSwap(card, type) {
-    const btn = card.querySelector(".swap-btn");
-    const msgEl = card.querySelector(".swap-message");
-    const oldItemKey = card.dataset.itemKey;
-    const oldEntry = itemDataByKey[oldItemKey];
-    if (!oldEntry) return;
+  // Sets up a category's ordered key list + itemDataByKey entries. `keys`,
+  // if given, is used instead of computing "type:name" per item — used when
+  // reopening a saved trip so cards get back their exact original item keys
+  // (and therefore their saved votes/vetoes).
+  function setCategoryItems(type, items, keys) {
+    categoryKeys[type] = [];
+    items.forEach((item, i) => {
+      const key = (keys && keys[i]) || type + ":" + (item.name || "unnamed-" + i);
+      categoryKeys[type].push(key);
+      itemDataByKey[key] = { item: item, type: type };
+    });
+  }
 
-    const excludeNames = Object.values(itemDataByKey)
-      .filter((entry) => entry.type === type)
-      .map((entry) => entry.item.name)
-      .filter(Boolean);
+  function prefersReducedMotion() {
+    return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
 
-    msgEl.innerHTML = "";
-    btn.disabled = true;
-    btn.textContent = "Swapping…";
-    const loading = createLoadingIndicator(
-      "Fernweh is looking for a different suggestion. This usually takes a few seconds."
+  // A friend's position in a category's deck is always derived — the count
+  // of leading items in that category's key list that this friend has
+  // already decided (voted or vetoed) — never stored, so it can't drift out
+  // of sync after an undo, a swap, or restoring a saved trip.
+  function deckPositionFor(friend, category) {
+    const keys = categoryKeys[category];
+    let i = 0;
+    while (friend && i < keys.length && friendHasDecided(friend, keys[i])) i++;
+    return i;
+  }
+
+  function currentCardKeyFor(friend, category) {
+    const keys = categoryKeys[category];
+    const pos = deckPositionFor(friend, category);
+    return pos < keys.length ? keys[pos] : null;
+  }
+
+  function updateDeckTabsUI() {
+    document.querySelectorAll(".deck-tab").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.category === currentCategory);
+    });
+  }
+
+  function updateDeckCounter() {
+    const el = document.getElementById("deck-counter");
+    const total = categoryKeys[currentCategory].length;
+    if (!currentVotingAs || total === 0) {
+      el.textContent = "0 of " + total;
+      return;
+    }
+    const pos = deckPositionFor(currentVotingAs, currentCategory);
+    el.textContent = Math.min(pos + 1, total) + " of " + total;
+  }
+
+  function updateDeckUndoButtonState() {
+    document.getElementById("deck-undo-btn").disabled = !(
+      lastUndo && lastUndo.friend === currentVotingAs && lastUndo.category === currentCategory
     );
-    msgEl.appendChild(loading.el);
+  }
+
+  function updateDeckControlsDisabled(disabled) {
+    ["deck-pass-btn", "deck-yes-btn", "deck-veto-btn", "deck-swap-btn"].forEach((id) => {
+      document.getElementById(id).disabled = disabled;
+    });
+    updateDeckUndoButtonState();
+  }
+
+  function buildDeckEmptyState(message) {
+    const wrap = document.createElement("div");
+    wrap.className = "deck-empty";
+    const p = document.createElement("p");
+    p.textContent = message;
+    wrap.appendChild(p);
+    return wrap;
+  }
+
+  function buildDeckEndState() {
+    const wrap = document.createElement("div");
+    wrap.className = "deck-empty deck-end";
+    const p1 = document.createElement("p");
+    p1.className = "deck-end-message";
+    p1.textContent = "That's all of them. We'll reveal results when the group is done.";
+    const p2 = document.createElement("p");
+    p2.className = "deck-end-progress";
+    p2.textContent = buildProgressText();
+    wrap.appendChild(p1);
+    wrap.appendChild(p2);
+    return wrap;
+  }
+
+  function buildDeckCard(item, type, itemKey, depth, idx) {
+    const card = document.createElement("div");
+    card.className = "card deck-card";
+    card.dataset.depth = String(depth);
+    card.dataset.itemKey = itemKey;
+    card.dataset.cardNum = String(idx + 1).padStart(2, "0");
+    card.innerHTML =
+      '<p class="deck-stamp yes">Yes</p>' +
+      '<p class="deck-stamp pass">Pass</p>' +
+      '<div class="card-photo-frame">' +
+      '<div class="card-typo-top-row">' +
+      '<p class="card-typo-eyebrow"></p>' +
+      '<p class="card-typo-num"></p>' +
+      '</div>' +
+      '<p class="card-typo-name"></p>' +
+      '</div>' +
+      '<p class="price"></p>' +
+      '<p class="why"></p>' +
+      '<p class="cost"></p>';
+    populateCardContent(card, item, type);
+    if (depth === 0) attachDeckCardInteractions(card, type, itemKey);
+    return card;
+  }
+
+  function renderDeckStage() {
+    const stage = document.getElementById("deck-stage");
+    stage.innerHTML = "";
+
+    if (!currentVotingAs) {
+      stage.appendChild(buildDeckEmptyState("Pick who's voting to get started."));
+      updateDeckCounter();
+      updateDeckControlsDisabled(true);
+      return;
+    }
+
+    const keys = categoryKeys[currentCategory];
+    if (keys.length === 0) {
+      stage.appendChild(buildDeckEmptyState("No suggestions in this category to vote on."));
+      updateDeckCounter();
+      updateDeckControlsDisabled(true);
+      return;
+    }
+
+    const pos = deckPositionFor(currentVotingAs, currentCategory);
+    if (pos >= keys.length) {
+      stage.appendChild(buildDeckEndState());
+      updateDeckCounter();
+      updateDeckControlsDisabled(true);
+      return;
+    }
+
+    for (let depth = 2; depth >= 0; depth--) {
+      const idx = pos + depth;
+      if (idx >= keys.length) continue;
+      const key = keys[idx];
+      const entry = itemDataByKey[key];
+      if (!entry) continue;
+      stage.appendChild(buildDeckCard(entry.item, currentCategory, key, depth, idx));
+    }
+    updateDeckCounter();
+    updateDeckControlsDisabled(false);
+  }
+
+  function recordUndoSnapshot(friend, category, itemKey) {
+    lastUndo = {
+      friend: friend,
+      category: category,
+      itemKey: itemKey,
+      hadVoteKey: !!(voteState[friend] && itemKey in voteState[friend]),
+      prevVoteValue: voteState[friend] ? voteState[friend][itemKey] : undefined,
+      prevVeto: vetoState[friend],
+    };
+  }
+
+  function applyVoteDecision(type, itemKey, direction) {
+    const friend = currentVotingAs;
+    if (!friend) return;
+    recordUndoSnapshot(friend, type, itemKey);
+    if (!voteState[friend]) voteState[friend] = {};
+    voteState[friend][itemKey] = direction;
+    if (window.posthog) {
+      posthog.capture("suggestion_voted", {
+        place_name: itemDataByKey[itemKey].item.name,
+        type: type,
+        vote: direction,
+        friend: friend,
+      });
+    }
+    refreshCardVoteUI();
+  }
+
+  function springBack(card, yesStamp, passStamp) {
+    card.style.transform = "";
+    yesStamp.style.opacity = 0;
+    passStamp.style.opacity = 0;
+  }
+
+  // Flies the top card off over 300ms (skipped under prefers-reduced-motion,
+  // which applies the vote immediately with no animation), then mutates
+  // state only once the animation has finished.
+  function commitSwipe(card, type, itemKey, direction, dx, dy) {
+    if (navigator.vibrate && !prefersReducedMotion()) navigator.vibrate(8);
+    if (prefersReducedMotion()) {
+      applyVoteDecision(type, itemKey, direction);
+      return;
+    }
+    const flyX = (direction === "up" ? 1 : -1) * ((window.innerWidth || 800) + 200);
+    const rot = Math.max(-12, Math.min(12, (dx || (direction === "up" ? 60 : -60)) / 20));
+    card.style.transition = "transform 300ms ease";
+    card.style.transform = "translate(" + flyX + "px," + (dy || 0) + "px) rotate(" + rot + "deg)";
+    setTimeout(() => applyVoteDecision(type, itemKey, direction), 300);
+  }
+
+  function attachDeckCardInteractions(card, type, itemKey) {
+    const yesStamp = card.querySelector(".deck-stamp.yes");
+    const passStamp = card.querySelector(".deck-stamp.pass");
+    let dragging = false;
+    let startX = 0, startY = 0, dx = 0, dy = 0, lastX = 0, lastT = 0, vx = 0, moved = false;
+
+    function onDown(e) {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      dragging = true;
+      moved = false;
+      dx = 0;
+      dy = 0;
+      startX = e.clientX;
+      startY = e.clientY;
+      lastX = startX;
+      lastT = performance.now();
+      vx = 0;
+      card.classList.add("dragging");
+      try {
+        card.setPointerCapture(e.pointerId);
+      } catch (err) {
+        // Some browsers reject capture for already-released pointers —
+        // harmless, the drag still works via regular pointer events.
+      }
+    }
+
+    function onMove(e) {
+      if (!dragging) return;
+      dx = e.clientX - startX;
+      dy = e.clientY - startY;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
+      const now = performance.now();
+      const dt = now - lastT;
+      if (dt > 0) vx = ((e.clientX - lastX) / dt) * 1000;
+      lastX = e.clientX;
+      lastT = now;
+      if (prefersReducedMotion()) return;
+      const rot = Math.max(-12, Math.min(12, dx / 20));
+      card.style.transform = "translate(" + dx + "px," + dy + "px) rotate(" + rot + "deg)";
+      const op = Math.min(Math.abs(dx) / 120, 1);
+      yesStamp.style.opacity = dx > 0 ? op : 0;
+      passStamp.style.opacity = dx < 0 ? op : 0;
+    }
+
+    function onUp(e) {
+      if (!dragging) return;
+      dragging = false;
+      card.classList.remove("dragging");
+      const width = card.offsetWidth || 1;
+      const shouldCommit = Math.abs(dx) > width * 0.3 || Math.abs(vx) > 500;
+      if (!moved) {
+        springBack(card, yesStamp, passStamp);
+        openDetailSheet(itemKey, type);
+      } else if (shouldCommit) {
+        commitSwipe(card, type, itemKey, dx > 0 ? "up" : "down", dx, dy);
+      } else {
+        springBack(card, yesStamp, passStamp);
+      }
+    }
+
+    card.addEventListener("pointerdown", onDown);
+    card.addEventListener("pointermove", onMove);
+    card.addEventListener("pointerup", onUp);
+    card.addEventListener("pointercancel", onUp);
+  }
+
+  function triggerDecision(direction) {
+    if (!currentVotingAs) return;
+    const card = document.querySelector('#deck-stage .deck-card[data-depth="0"]');
+    const itemKey = card ? card.dataset.itemKey : currentCardKeyFor(currentVotingAs, currentCategory);
+    if (!itemKey) return;
+    if (card) {
+      commitSwipe(card, currentCategory, itemKey, direction, direction === "up" ? 60 : -60, 0);
+    } else {
+      applyVoteDecision(currentCategory, itemKey, direction);
+    }
+  }
+
+  function triggerVeto() {
+    if (!currentVotingAs) return;
+    const itemKey = currentCardKeyFor(currentVotingAs, currentCategory);
+    if (!itemKey) return;
+    const friend = currentVotingAs;
+    const type = currentCategory;
+    const card = document.querySelector('#deck-stage .deck-card[data-depth="0"]');
+    const alreadyVetoedHere = vetoState[friend] === itemKey;
+
+    function finish() {
+      recordUndoSnapshot(friend, type, itemKey);
+      setFriendVeto(friend, itemKey);
+      if (!alreadyVetoedHere && window.posthog) {
+        posthog.capture("suggestion_vetoed", {
+          place_name: itemDataByKey[itemKey].item.name,
+          type: type,
+          friend: friend,
+        });
+      }
+      refreshCardVoteUI();
+    }
+
+    if (card && !prefersReducedMotion()) {
+      if (navigator.vibrate) navigator.vibrate(8);
+      card.style.transition = "transform 300ms ease";
+      card.style.transform = "translate(-" + ((window.innerWidth || 800) + 200) + "px, 0px) rotate(-10deg)";
+      setTimeout(finish, 300);
+    } else {
+      finish();
+    }
+  }
+
+  function triggerUndo() {
+    if (!lastUndo || lastUndo.friend !== currentVotingAs || lastUndo.category !== currentCategory) return;
+    const { friend, itemKey, hadVoteKey, prevVoteValue, prevVeto } = lastUndo;
+    if (hadVoteKey) {
+      if (!voteState[friend]) voteState[friend] = {};
+      voteState[friend][itemKey] = prevVoteValue;
+    } else if (voteState[friend]) {
+      delete voteState[friend][itemKey];
+    }
+    if (prevVeto === undefined) delete vetoState[friend];
+    else vetoState[friend] = prevVeto;
+    lastUndo = null;
+    refreshCardVoteUI();
+  }
+
+  // --- Swap this card: replace just the currently-shown suggestion with a
+  // new real place in the same category that still fits the whole group and
+  // budget, and isn't a duplicate of anything already shown. Clears votes
+  // on that card since they were cast for the place that's now gone. Stays
+  // at the same deck position — a swap doesn't count as a decision.
+  async function triggerSwap() {
+    if (!currentVotingAs) return;
+    const type = currentCategory;
+    const oldItemKey = currentCardKeyFor(currentVotingAs, type);
+    const oldEntry = oldItemKey && itemDataByKey[oldItemKey];
+    if (!oldItemKey || !oldEntry) return;
+
+    const btn = document.getElementById("deck-swap-btn");
+    const msgEl = document.getElementById("deck-swap-message");
+    const excludeNames = categoryKeys[type].map((k) => itemDataByKey[k].item.name).filter(Boolean);
+
+    msgEl.textContent = "";
+    updateDeckControlsDisabled(true);
+    const originalLabel = btn.textContent;
+    btn.textContent = "Swapping…";
 
     if (window.posthog) {
       posthog.capture("card_swap_requested", { old_name: oldEntry.item.name, type: type });
@@ -2885,164 +3386,130 @@
         }),
       });
       const data = await res.json();
-      loading.stop();
 
       if (!res.ok) {
         msgEl.textContent = (data.error || "That didn't go through.") + " Try again?";
-        btn.disabled = false;
-        btn.textContent = "⇄ Swap this card";
-        return;
-      }
-
-      if (!data.found) {
+      } else if (!data.found) {
         msgEl.textContent = data.message || "Couldn't find a confident new alternative — try again.";
-        btn.disabled = false;
-        btn.textContent = "⇄ Swap this card";
-        return;
-      }
+      } else {
+        const newItem = data.item;
+        let newItemKey = type + ":" + (newItem.name || "unnamed-" + Date.now());
+        // Guard against two cards ending up with the same key (e.g. two
+        // swaps in flight at once could each get back the same place name,
+        // since each request's exclude list didn't know about the other).
+        // Sharing a key would make one friend's single veto visually show
+        // as active on both cards, so keys must stay globally unique.
+        if (itemDataByKey[newItemKey] && newItemKey !== oldItemKey) {
+          let suffix = 2;
+          while (itemDataByKey[newItemKey + " #" + suffix]) suffix++;
+          newItemKey = newItemKey + " #" + suffix;
+        }
 
-      msgEl.textContent = "";
-      const newItem = data.item;
-      let newItemKey = type + ":" + (newItem.name || "unnamed-" + Date.now());
-      // Guard against two cards ending up with the same key (e.g. two
-      // swaps in flight at once could each get back the same place name,
-      // since each request's exclude list didn't know about the other).
-      // Sharing a key would make one friend's single veto visually show
-      // as active on both cards, so keys must stay globally unique.
-      if (itemDataByKey[newItemKey] && newItemKey !== oldItemKey) {
-        let suffix = 2;
-        while (itemDataByKey[newItemKey + " #" + suffix]) suffix++;
-        newItemKey = newItemKey + " #" + suffix;
-      }
-
-      delete itemDataByKey[oldItemKey];
-      currentFriendLabels.forEach((label) => {
-        if (voteState[label]) delete voteState[label][oldItemKey];
-        if (vetoState[label] === oldItemKey) delete vetoState[label];
-      });
-
-      card.dataset.itemKey = newItemKey;
-      itemDataByKey[newItemKey] = { item: newItem, type: type };
-      populateCardContent(card, newItem, type);
-
-      btn.disabled = false;
-      btn.textContent = "⇄ Swap this card";
-
-      if (window.posthog) {
-        posthog.capture("card_swapped", {
-          old_name: oldEntry.item.name,
-          new_name: newItem.name,
-          type: type,
+        const idx = categoryKeys[type].indexOf(oldItemKey);
+        delete itemDataByKey[oldItemKey];
+        currentFriendLabels.forEach((label) => {
+          if (voteState[label]) delete voteState[label][oldItemKey];
+          if (vetoState[label] === oldItemKey) delete vetoState[label];
         });
-      }
+        if (lastUndo && lastUndo.itemKey === oldItemKey) lastUndo = null;
 
-      refreshCardVoteUI();
-    } catch (err) {
-      loading.stop();
-      msgEl.textContent = "We couldn't reach the server (" + err.message + "). Try again?";
-      btn.disabled = false;
-      btn.textContent = "⇄ Swap this card";
-    }
-  }
+        itemDataByKey[newItemKey] = { item: newItem, type: type };
+        if (idx !== -1) categoryKeys[type][idx] = newItemKey;
 
-  // `keys`, if given, is used instead of computing "type:name" per item —
-  // used when reopening a saved trip so cards get back their exact
-  // original item keys (and therefore their saved votes/vetoes).
-  function renderCards(title, items, type, keys) {
-    const section = document.createElement("div");
-    section.className = "results-section fade-section";
-    const heading = document.createElement("h2");
-    heading.textContent = title;
-    section.appendChild(heading);
-
-    const grid = document.createElement("div");
-    grid.className = "card-grid";
-    items.forEach((item, i) => {
-      const card = document.createElement("div");
-      card.className = "card fade-in";
-      card.style.animationDelay = Math.min(i, 6) * 0.04 + "s";
-      card.innerHTML =
-        '<div class="card-photo-frame">' +
-        '<div class="card-typo-top-row">' +
-        '<p class="card-typo-eyebrow"></p>' +
-        '<p class="card-typo-num"></p>' +
-        '</div>' +
-        '<p class="card-typo-name"></p>' +
-        '</div>' +
-        '<p class="price"></p>' +
-        '<p class="why"></p>' +
-        '<p class="cost"></p>' +
-        '<a class="maps-link" target="_blank" rel="noopener">Verify on Google Maps →</a>' +
-        '<div class="review-links">' +
-        '<a class="google-link" target="_blank" rel="noopener">Google</a>' +
-        '<a class="yelp-link" target="_blank" rel="noopener">Yelp</a>' +
-        '<a class="tripadvisor-link" target="_blank" rel="noopener">Tripadvisor</a>' +
-        '</div>' +
-        '<p class="unverified-note">Unverified: check before booking</p>' +
-        '<div class="swap-row">' +
-        '<button type="button" class="btn-ghost swap-btn">⇄ Swap this card</button>' +
-        '<p class="swap-message"></p>' +
-        '</div>' +
-        '<p class="status-badge"></p>' +
-        '<div class="vote-row">' +
-        '<button type="button" class="vote-btn vote-up" aria-label="Thumbs up">👍</button>' +
-        '<button type="button" class="vote-btn vote-down" aria-label="Thumbs down">👎</button>' +
-        '<button type="button" class="vote-btn veto-btn" aria-label="Veto as a dealbreaker">🚫 Veto</button>' +
-        '</div>' +
-        '<p class="veto-indicator"></p>';
-      card.dataset.itemKey = (keys && keys[i]) || type + ":" + (item.name || "unnamed-" + i);
-      card.dataset.cardNum = String(i + 1).padStart(2, "0");
-      itemDataByKey[card.dataset.itemKey] = { item: item, type: type };
-      populateCardContent(card, item, type);
-
-      // Read the card's current itemKey/item live (via itemDataByKey)
-      // rather than closing over this render's values, so these handlers
-      // keep working correctly after "Swap this card" changes the card
-      // underneath them.
-      function recordVote(vote) {
-        if (!currentVotingAs) return;
-        const liveItemKey = card.dataset.itemKey;
-        if (!voteState[currentVotingAs]) voteState[currentVotingAs] = {};
-        voteState[currentVotingAs][liveItemKey] = vote;
         if (window.posthog) {
-          posthog.capture("suggestion_voted", {
-            place_name: itemDataByKey[liveItemKey].item.name,
+          posthog.capture("card_swapped", {
+            old_name: oldEntry.item.name,
+            new_name: newItem.name,
             type: type,
-            vote: vote,
-            friend: currentVotingAs,
           });
         }
-        refreshCardVoteUI();
       }
+    } catch (err) {
+      msgEl.textContent = "We couldn't reach the server (" + err.message + "). Try again?";
+    }
 
-      function toggleVeto() {
-        if (!currentVotingAs) return;
-        const liveItemKey = card.dataset.itemKey;
-        const alreadyVetoedHere = vetoState[currentVotingAs] === liveItemKey;
-        setFriendVeto(currentVotingAs, liveItemKey);
-        if (!alreadyVetoedHere && window.posthog) {
-          posthog.capture("suggestion_vetoed", {
-            place_name: itemDataByKey[liveItemKey].item.name,
-            type: type,
-            friend: currentVotingAs,
-          });
-        }
-        refreshCardVoteUI();
-      }
-
-      card.querySelector(".vote-up").addEventListener("click", () => recordVote("up"));
-      card.querySelector(".vote-down").addEventListener("click", () => recordVote("down"));
-      card.querySelector(".veto-btn").addEventListener("click", toggleVeto);
-      card.querySelector(".swap-btn").addEventListener("click", () => requestSwap(card, type));
-
-      grid.appendChild(card);
-    });
-    section.appendChild(grid);
-    revealObserver.observe(section);
-    return section;
+    btn.textContent = originalLabel;
+    refreshCardVoteUI();
   }
+
+  document.getElementById("deck-yes-btn").addEventListener("click", () => triggerDecision("up"));
+  document.getElementById("deck-pass-btn").addEventListener("click", () => triggerDecision("down"));
+  document.getElementById("deck-undo-btn").addEventListener("click", triggerUndo);
+  document.getElementById("deck-veto-btn").addEventListener("click", triggerVeto);
+  document.getElementById("deck-swap-btn").addEventListener("click", triggerSwap);
+
+  document.querySelectorAll(".deck-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cat = btn.dataset.category;
+      if (cat === currentCategory) return;
+      currentCategory = cat;
+      lastUndo = null;
+      updateDeckTabsUI();
+      renderDeckStage();
+    });
+  });
+
+  // Detail sheet: full why text, cost, and the Maps/Google/Yelp/Tripadvisor
+  // links that no longer live on the swipeable card itself.
+  function openDetailSheet(itemKey, type) {
+    const entry = itemDataByKey[itemKey];
+    if (!entry) return;
+    const item = entry.item;
+    const eyebrowParts = [typeLabelFor(type)];
+    if (item.neighborhood) eyebrowParts.push(item.neighborhood);
+    document.getElementById("detail-eyebrow").textContent = eyebrowParts.join(" · ");
+    document.getElementById("detail-name").textContent = item.name || "Unnamed suggestion";
+    document.getElementById("detail-price").textContent = item.price_level || "";
+    document.getElementById("detail-why").textContent = item.why_fits || "";
+    document.getElementById("detail-cost").textContent =
+      type === "stay"
+        ? "Rough cost per person, per night: " + (item.cost_per_person_per_night || "unknown")
+        : "Rough cost per person: " + (item.cost_per_person || "unknown");
+    document.getElementById("detail-maps").href = item.maps_url || "#";
+    document.getElementById("detail-google").href = item.google_url || "#";
+    document.getElementById("detail-yelp").href = item.yelp_url || "#";
+    document.getElementById("detail-tripadvisor").href = item.tripadvisor_url || "#";
+    const dialog = document.getElementById("card-detail-dialog");
+    if (typeof dialog.showModal === "function") dialog.showModal();
+  }
+
+  document.getElementById("card-detail-close").addEventListener("click", () => {
+    document.getElementById("card-detail-dialog").close();
+  });
+  document.getElementById("card-detail-dialog").addEventListener("click", (e) => {
+    const dialog = document.getElementById("card-detail-dialog");
+    const rect = dialog.getBoundingClientRect();
+    const inside =
+      e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
+    if (!inside) dialog.close();
+  });
+
+  // Keyboard equivalents for every deck gesture, active only while The Vote
+  // is the current page, the detail sheet isn't open, and focus isn't in a
+  // form control (so they don't fight the "Voting as" select, for example).
+  document.addEventListener("keydown", (e) => {
+    if (currentPageName() !== "vote") return;
+    if (document.getElementById("card-detail-dialog").open) return;
+    const tag = (document.activeElement && document.activeElement.tagName) || "";
+    if (tag === "SELECT" || tag === "INPUT" || tag === "TEXTAREA") return;
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      triggerDecision("down");
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      triggerDecision("up");
+    } else if (e.key === "z" || e.key === "Z") {
+      e.preventDefault();
+      triggerUndo();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      const itemKey = currentCardKeyFor(currentVotingAs, currentCategory);
+      if (itemKey) openDetailSheet(itemKey, currentCategory);
+    }
+  });
 
   function renderVoteError(message) {
+    document.getElementById("deck-container").classList.remove("visible");
     const resultsEl = document.getElementById("results");
     resultsEl.innerHTML = "";
     const p = document.createElement("p");
@@ -3073,6 +3540,8 @@
     document.getElementById("voting-progress-row").classList.remove("visible");
     document.getElementById("group-results").classList.remove("visible");
     document.getElementById("booking-section").innerHTML = "";
+    document.getElementById("deck-container").classList.remove("visible");
+    document.getElementById("deck-swap-message").textContent = "";
 
     const startDate = startDateInput.value;
     const endDate = endDateInput.value;
@@ -3163,9 +3632,12 @@
       for (const key in reservationFieldState) delete reservationFieldState[key];
       initVotingSwitcher(friends.map((_, i) => "Friend " + (i + 1)));
 
-      resultsEl.appendChild(renderCards("Stays", data.stays || [], "stay"));
-      resultsEl.appendChild(renderCards("Restaurants", data.restaurants || [], "restaurant"));
-      resultsEl.appendChild(renderCards("Activities", data.activities || [], "activity"));
+      setCategoryItems("stay", data.stays || []);
+      setCategoryItems("restaurant", data.restaurants || []);
+      setCategoryItems("activity", data.activities || []);
+      currentCategory = "stay";
+      updateDeckTabsUI();
+      document.getElementById("deck-container").classList.add("visible");
       refreshCardVoteUI();
       updatePhotoBandDeck("vote");
       persistCurrentTrip();
