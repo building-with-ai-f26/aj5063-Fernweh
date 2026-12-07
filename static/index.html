@@ -881,6 +881,7 @@
   .deck-end { flex-direction: column; gap: 10px; }
   .deck-end-message { font-family: 'Newsreader', Georgia, serif; font-style: italic; font-size: 19px !important; color: var(--ink) !important; max-width: 300px; }
   .deck-end-progress { font-size: 13px !important; color: var(--ink-3) !important; font-style: italic; }
+  .deck-end-next-btn { font-size: 13px; min-height: 40px; }
 
   .deck-controls { display: flex; align-items: center; justify-content: center; gap: 24px; margin: 8px 0 8px; }
   .deck-circle-btn { border-radius: 50%; border: 1px solid var(--line-strong); background: var(--surface); display: flex; align-items: center; justify-content: center; font-size: 22px; cursor: pointer; color: var(--ink-2); transition: width 250ms ease, height 250ms ease; }
@@ -3146,6 +3147,24 @@
     });
   }
 
+  const CATEGORY_ORDER = ["stay", "restaurant", "activity"];
+  const CATEGORY_TAB_LABELS = { stay: "Stays", restaurant: "Food", activity: "Things to do" };
+
+  // A category with zero items is trivially "done" for every friend — there
+  // is nothing to vote on, so it should never block "all done" or get
+  // offered as the "next" category.
+  function isCategoryDoneForFriend(friend, category) {
+    const keys = categoryKeys[category];
+    return keys.length === 0 || deckPositionFor(friend, category) >= keys.length;
+  }
+
+  function nextIncompleteCategoryFor(friend, excludeCategory) {
+    for (const cat of CATEGORY_ORDER) {
+      if (cat !== excludeCategory && !isCategoryDoneForFriend(friend, cat)) return cat;
+    }
+    return null;
+  }
+
   function updateDeckCounter() {
     const el = document.getElementById("deck-counter");
     const total = categoryKeys[currentCategory].length;
@@ -3179,17 +3198,42 @@
     return wrap;
   }
 
+  // Shown once a friend reaches the end of the CURRENT category's deck.
+  // Only says "that's all of them" once every category is actually done for
+  // this friend — otherwise it names what's left and offers a one-tap jump
+  // to the next incomplete category, so finishing one category never reads
+  // as finishing the whole vote.
   function buildDeckEndState() {
     const wrap = document.createElement("div");
     wrap.className = "deck-empty deck-end";
+    const allDone = CATEGORY_ORDER.every((cat) => isCategoryDoneForFriend(currentVotingAs, cat));
+
     const p1 = document.createElement("p");
     p1.className = "deck-end-message";
-    p1.textContent = "That's all of them. We'll reveal results when the group is done.";
-    const p2 = document.createElement("p");
-    p2.className = "deck-end-progress";
-    p2.textContent = buildProgressText();
-    wrap.appendChild(p1);
-    wrap.appendChild(p2);
+
+    if (allDone) {
+      p1.textContent = "That's all of them. We'll reveal results when the group is done.";
+      wrap.appendChild(p1);
+      const p2 = document.createElement("p");
+      p2.className = "deck-end-progress";
+      p2.textContent = buildProgressText();
+      wrap.appendChild(p2);
+    } else {
+      const nextCat = nextIncompleteCategoryFor(currentVotingAs, currentCategory);
+      p1.textContent = CATEGORY_TAB_LABELS[currentCategory] + " done. Next: " + CATEGORY_TAB_LABELS[nextCat];
+      wrap.appendChild(p1);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn-ghost deck-end-next-btn";
+      btn.textContent = "Go to " + CATEGORY_TAB_LABELS[nextCat] + " →";
+      btn.addEventListener("click", () => {
+        currentCategory = nextCat;
+        lastUndo = null;
+        updateDeckTabsUI();
+        renderDeckStage();
+      });
+      wrap.appendChild(btn);
+    }
     return wrap;
   }
 
@@ -3431,11 +3475,20 @@
     refreshCardVoteUI();
   }
 
+  const SWAP_TIMEOUT_MS = 30000;
+
   // --- Swap this card: replace just the currently-shown suggestion with a
   // new real place in the same category that still fits the whole group and
   // budget, and isn't a duplicate of anything already shown. Clears votes
   // on that card since they were cast for the place that's now gone. Stays
   // at the same deck position — a swap doesn't count as a decision.
+  //
+  // Only the Swap button itself is disabled while the request is in flight
+  // — Yes/Pass/Undo/Veto stay live. A swap must never be able to block a
+  // friend from finishing voting, so it's also hard-capped at 30s via
+  // AbortController: if the request hangs longer than that (or fails for
+  // any other reason), it's cancelled, the original card is left exactly as
+  // it was, and the button recovers to its normal state.
   async function triggerSwap() {
     if (!currentVotingAs) return;
     const type = currentCategory;
@@ -3448,7 +3501,7 @@
     const excludeNames = categoryKeys[type].map((k) => itemDataByKey[k].item.name).filter(Boolean);
 
     msgEl.textContent = "";
-    updateDeckControlsDisabled(true);
+    btn.disabled = true;
     const originalLabel = btn.textContent;
     btn.textContent = "Swapping…";
 
@@ -3456,10 +3509,14 @@
       posthog.capture("card_swap_requested", { old_name: oldEntry.item.name, type: type });
     }
 
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), SWAP_TIMEOUT_MS);
+
     try {
       const res = await fetch("/swap-card", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           destination: currentDestination,
           vibe: currentVibe,
@@ -3478,6 +3535,10 @@
         msgEl.textContent = (data.error || "That didn't go through.") + " Try again?";
       } else if (!data.found) {
         msgEl.textContent = data.message || "Couldn't find a confident new alternative — try again.";
+      } else if (!itemDataByKey[oldItemKey] || friendHasDecided(currentVotingAs, oldItemKey)) {
+        // The card moved on (voted/vetoed/undone/already swapped) while this
+        // request was in flight — applying it now would silently overwrite
+        // a decision someone already made, so just drop the result.
       } else {
         const newItem = data.item;
         let newItemKey = type + ":" + (newItem.name || "unnamed-" + Date.now());
@@ -3512,9 +3573,11 @@
         }
       }
     } catch (err) {
-      msgEl.textContent = "We couldn't reach the server (" + err.message + "). Try again?";
+      msgEl.textContent = "Couldn't swap that one. Try again?";
     }
 
+    clearTimeout(timeoutId);
+    btn.disabled = false;
     btn.textContent = originalLabel;
     refreshCardVoteUI();
   }
