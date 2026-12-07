@@ -17,7 +17,7 @@ Originally planned as "the group decides + from matches to a plan" (see those it
 - Hotel suggestions (same cards and voting as restaurants/activities)
 - Group results view: "Everyone's in," "Split decision," "Pass"
 - Veto tokens (1-2 per person)
-- Real place data and photos via a places API (actual photos, ratings, hours; replaces AI-only suggestions) — the most direct fix for the neighborhood/fabrication issues found in Build 4 testing
+- Real place photos via Google Places API (actual photos, ratings, hours; replaces AI-only suggestions and the typographic placeholder cards shipped as an interim fix) — the most direct fix for the neighborhood/fabrication issues found in Build 4 testing
 - Cloud launch: join by link, no download (done early — live since Build 3)
 - Add a friend mid-planning, with a catch-up view
 - Anonymous voting

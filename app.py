@@ -225,8 +225,9 @@ def build_user_content(trip):
         "",
         "Friend profiles:",
     ]
-    for i, profile in enumerate(trip["friends"], start=1):
-        lines.append(f"Friend {i}: {profile}")
+    for i, friend in enumerate(trip["friends"], start=1):
+        label = friend.get("name") or f"Friend {i}"
+        lines.append(f"{label}: {friend['profile']}")
     return "\n".join(lines)
 
 
@@ -348,8 +349,9 @@ def build_swap_user_content(payload):
         )
     lines.append("")
     lines.append("Friend profiles:")
-    for i, profile in enumerate(payload["friends"], start=1):
-        lines.append(f"Friend {i}: {profile}")
+    for i, friend in enumerate(payload["friends"], start=1):
+        label = friend.get("name") or f"Friend {i}"
+        lines.append(f"{label}: {friend['profile']}")
     lines.append("")
     lines.append(
         f"Already-suggested {payload['type']}s to avoid "
@@ -803,10 +805,20 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(friends, list) or not (2 <= len(friends) <= 12):
             self._send_json(400, {"error": "Enter between 2 and 12 friend profiles."})
             return
-        if not all(isinstance(f, str) for f in friends):
-            self._send_json(400, {"error": "Each friend profile must be text."})
+        if not all(
+            isinstance(f, dict)
+            and isinstance(f.get("profile"), str)
+            and isinstance(f.get("name", ""), str)
+            for f in friends
+        ):
+            self._send_json(
+                400, {"error": "Each friend profile must include a name and profile text."}
+            )
             return
-        if any(len(f) > MAX_FRIEND_PROFILE_LENGTH for f in friends):
+        if any(len(f.get("name", "")) > 50 for f in friends):
+            self._send_json(400, {"error": "Each friend name must be under 50 characters."})
+            return
+        if any(len(f["profile"]) > MAX_FRIEND_PROFILE_LENGTH for f in friends):
             self._send_json(
                 400,
                 {"error": f"Each friend profile must be under "
@@ -1102,12 +1114,18 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(400, {"error": "Need between 2 and 12 friend profiles."})
             return
         if not all(
-            isinstance(f, str) and len(f) <= MAX_FRIEND_PROFILE_LENGTH for f in friends
+            isinstance(f, dict)
+            and isinstance(f.get("profile"), str)
+            and len(f["profile"]) <= MAX_FRIEND_PROFILE_LENGTH
+            and isinstance(f.get("name", ""), str)
+            and len(f.get("name", "")) <= 50
+            for f in friends
         ):
             self._send_json(
                 400,
                 {"error": f"Each friend profile must be text under "
-                          f"{MAX_FRIEND_PROFILE_LENGTH} characters."},
+                          f"{MAX_FRIEND_PROFILE_LENGTH} characters, with a name under "
+                          "50 characters."},
             )
             return
 
