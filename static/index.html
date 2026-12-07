@@ -16,9 +16,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,300;0,400;0,500;1,400&family=Hanken+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root {
-    --paper: #F7F3EC;
+    --paper: #EFE8DD;
     --surface: #FFFCF7;
-    --stone: #EFE8DD;
+    --stone: #E7DDCE; /* one step darker than --paper, so inset panels (review summary, reservation box, veto badge) stay a distinct layer now that --paper itself darkened */
     --line: #E2D9CB;
     --line-strong: #CBBFAE;
     --ink: #1F1B16;
@@ -202,19 +202,41 @@
   }
   .photo-credit a { color: rgba(255, 255, 255, 0.92); }
 
-  .home-body { max-width: 680px; margin: 0 auto; padding: 64px 24px 100px; text-align: center; }
+  /* Split across the intro (tagline) and outro (CTAs) so the full-bleed
+     band between them can sit flush, without doubling up on padding. Both
+     halves share .home-body for width/centering; the modifier classes
+     carry the top/bottom padding each half actually needs (plain
+     :first-of-type/:last-of-type won't do it here, since .hero and
+     .how-it-works-band are also sibling <div>s between them). */
+  .home-body { max-width: 680px; margin: 0 auto; padding: 0 24px; text-align: center; }
+  .home-intro { padding-top: 64px; }
+  .home-outro { padding-bottom: 100px; }
   .home-tagline { color: var(--ink-2); font-size: 16px; margin: 0 0 48px; }
+  /* Full-bleed dark section: one strong focal band on an otherwise light
+     page. Bleeds edge-to-edge via the viewport-relative technique so it
+     escapes .home-body's 680px max-width without restructuring the page,
+     while its own content stays aligned to that same 680px measure. */
+  .how-it-works-band {
+    width: 100vw;
+    position: relative;
+    left: 50%;
+    right: 50%;
+    margin: 0 -50vw 48px;
+    background: var(--cypress);
+    padding: 48px 24px;
+  }
   .how-it-works {
+    max-width: 680px;
+    margin: 0 auto;
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     gap: 28px;
-    margin: 0 0 48px;
     text-align: left;
   }
-  .how-step { border-top: 2px solid var(--cypress); padding-top: 14px; }
-  .how-step-num { font-family: 'Newsreader', Georgia, serif; font-weight: 300; font-size: 26px; color: var(--cypress); margin: 0 0 6px; }
-  .how-step h3 { font-size: 17px; margin: 0 0 6px; }
-  .how-step p { font-size: 13px; color: var(--ink-2); margin: 0; }
+  .how-step { border-top: 2px solid var(--cypress-soft); padding-top: 14px; }
+  .how-step-num { font-family: 'Newsreader', Georgia, serif; font-weight: 300; font-size: 26px; color: var(--cypress-soft); margin: 0 0 6px; }
+  .how-step h3 { font-size: 17px; margin: 0 0 6px; color: var(--surface); }
+  .how-step p { font-size: 13px; color: rgba(255, 252, 247, 0.82); margin: 0; }
   .home-ctas { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
 
   /* Photo band: opens every step page with a fitting photo + concierge line */
@@ -312,11 +334,12 @@
   #example-btn { margin-bottom: 30px; }
 
   fieldset {
-    border: 1px solid var(--line);
+    border: none;
     border-radius: 8px;
     padding: 32px 34px 34px;
     margin: 0 0 24px;
     background: var(--surface);
+    box-shadow: 0 1px 2px rgba(31, 27, 22, .06), 0 12px 32px -12px rgba(31, 27, 22, .22);
   }
   legend {
     font-weight: 400;
@@ -351,6 +374,9 @@
 
   button { font-family: 'Hanken Grotesk', sans-serif; cursor: pointer; }
   button:disabled { opacity: 0.45; cursor: not-allowed; }
+  /* Disabled primary buttons read as a washed-out grey at the generic 0.45
+     opacity above — this keeps them recognizably cypress, just muted. */
+  .btn-primary:disabled, #party-next:disabled { opacity: 0.35; }
   .checkbox-group { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
   .checkbox-option {
     position: relative;
@@ -437,16 +463,17 @@
     display: flex;
     flex-direction: column;
     background: var(--surface);
-    border: 1px solid var(--line);
     border-radius: 8px;
     padding: 22px 24px;
+    box-shadow: 0 1px 2px rgba(31, 27, 22, .06), 0 12px 32px -12px rgba(31, 27, 22, .22);
   }
   /* Typographic placeholder cards: no stock photos pretending to be the
-     real place — a compact stone header band (eyebrow + numeral, then the
-     name) that hugs its content instead of a fixed photo aspect ratio */
+     real place — a deep cypress header band (eyebrow + numeral, then the
+     name, all in light-on-dark text) that hugs its content instead of a
+     fixed photo aspect ratio, and gives every card a dark focal point */
   .card-photo-frame {
     position: relative;
-    background: var(--stone);
+    background: var(--cypress);
     border-radius: 8px 8px 0 0;
     margin: -22px -24px 20px;
     width: calc(100% + 48px);
@@ -465,14 +492,14 @@
     font-size: 11px;
     letter-spacing: 0.12em;
     text-transform: uppercase;
-    color: var(--ink-3);
+    color: var(--cypress-soft);
     margin: 0;
   }
   .card-typo-num {
     font-family: 'Newsreader', Georgia, serif;
     font-weight: 300;
     font-size: 14px;
-    color: var(--ink-3);
+    color: var(--cypress-soft);
     margin: 0;
     flex-shrink: 0;
   }
@@ -482,7 +509,7 @@
     font-weight: 400;
     font-size: 28px;
     line-height: 1.18;
-    color: var(--ink);
+    color: var(--surface);
     margin: 0;
     overflow-wrap: break-word;
     display: -webkit-box;
@@ -676,11 +703,9 @@
     align-items: center;
     gap: 14px;
     flex-wrap: wrap;
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 18px 22px;
-    margin: 0 0 24px;
+    padding: 14px 0;
+    margin: 0 0 4px;
+    border-bottom: 1px solid var(--line);
   }
   .voting-switcher.visible { display: flex; }
   .voting-switcher label {
@@ -708,11 +733,9 @@
     justify-content: space-between;
     gap: 14px;
     flex-wrap: wrap;
-    background: var(--stone);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 14px 22px;
+    padding: 10px 0;
     margin: 0 0 24px;
+    border-bottom: 1px solid var(--line);
   }
   .voting-progress-row.visible { display: flex; }
   .voting-progress { margin: 0; font-size: 13px; color: var(--ink-2); font-style: italic; }
@@ -807,7 +830,7 @@
     color: var(--ink-2);
     cursor: pointer;
   }
-  .deck-tab.active { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(31,27,22,.1); }
+  .deck-tab.active { background: var(--ink); color: var(--surface); font-weight: 600; }
   .deck-counter { margin: 0; font-size: 12px; color: var(--ink-3); font-weight: 500; font-variant-numeric: tabular-nums; }
 
   .deck-container { display: none; }
@@ -978,8 +1001,8 @@
   #page-vote .container { padding: 0 24px 10px; }
   #page-vote .assumptions-note { margin: 4px 0; font-size: 12px; line-height: 1.35; padding: 2px 0 2px 12px; }
   #page-vote .assumptions-note p { margin: 0 0 2px; }
-  #page-vote .voting-switcher { padding: 5px 12px; margin: 0 0 5px; }
-  #page-vote .voting-progress-row { padding: 4px 12px; margin: 0 0 5px; }
+  #page-vote .voting-switcher { padding: 6px 0; margin: 0 0 5px; }
+  #page-vote .voting-progress-row { padding: 5px 0; margin: 0 0 5px; }
   #page-vote .deck-tabs { margin: 0 0 5px; }
   #page-vote .deck-tab { padding: 5px 12px; min-height: 30px; }
   #page-vote .deck-controls { margin: 1px 0 1px; }
@@ -1040,7 +1063,11 @@
   @media (max-width: 640px) {
     .hero { min-height: 56vh; }
     .hero-headline { font-size: 30px; }
-    .container, .home-body { padding: 0 16px 70px; }
+    .container { padding: 0 16px 70px; }
+    .home-body { padding: 0 16px; }
+    .home-intro { padding-top: 0; }
+    .home-outro { padding-bottom: 70px; }
+    .how-it-works-band { padding: 36px 16px; }
     fieldset { padding: 24px 18px 26px; }
     .trip-grid { grid-template-columns: 1fr; }
     .card-grid { grid-template-columns: 1fr; }
@@ -1080,8 +1107,10 @@
         </div>
         <p class="photo-credit">Photo by <a href="https://unsplash.com/@aalolens" target="_blank" rel="noopener">Aalo Lens</a> on <a href="https://unsplash.com/photos/luxury-infinity-pool-at-sunset-with-lounge-chairs-KgybDitNR18" target="_blank" rel="noopener">Unsplash</a></p>
       </div>
-      <div class="home-body">
+      <div class="home-body home-intro">
         <p class="home-tagline">Fernweh is your concierge for group trips: enter the details, add your friends, vote it out together, and walk away with a plan everyone actually signed off on.</p>
+      </div>
+      <div class="how-it-works-band">
         <div class="how-it-works">
           <div class="how-step">
             <p class="how-step-num">01</p>
@@ -1099,6 +1128,8 @@
             <p>Everyone votes blind, splits get resolved, and bookings get ready to go.</p>
           </div>
         </div>
+      </div>
+      <div class="home-body home-outro">
         <div class="home-ctas">
           <button type="button" id="home-start-btn" class="btn-primary">Start planning →</button>
           <button type="button" id="home-trips-btn" class="btn-ghost">My trips</button>
