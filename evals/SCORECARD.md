@@ -97,3 +97,45 @@ Fixes applied in `app.py` and `static/index.html` (see "What changed" below) in 
 ### Structural finding that motivated the fixes
 
 The app's output schema had no field for the AI to surface an assumption or caveat (e.g., "assuming you meant Lisbon" or "no budget given, so I used mid-range pricing"). Every "partly" score on Rule 4 for the messy cases was capped by this — even a model reasoning correctly about the ambiguity internally had nowhere to say so in the JSON contract. Fixed in this build by adding the `assumptions` field (see "What changed" above).
+
+## Paid model check (gemini-3.8-flash)
+
+Run on 2026-12-14. Same 10 inputs (`test_set.json`) and same rubric, model `google/gemini-3.8-flash` via OpenRouter. Raw output is in `results_gemini.json`.
+
+**How it was run:** `run_eval.py` was not changed. It ran against `app.py` as of commit `9383dee`, the version that produced `results_after.json`, so the prompt and the post-processing are identical and only the model differs. The current `app.py` can't run this test set: its `build_user_content` now expects `budget_min`/`budget_max`, and the test set only has `budget`. Uncertain place names were spot-checked by web search. The rest were judged as well-known.
+
+**Total: 74 / 80** (the free model's after-fix run scored 77 / 80, a difference of −3)
+
+| Rule | Gemini /20 | Free model (after) /20 |
+|---|---|---|
+| Real & specific | 17 | 17 |
+| Fits the whole group | 18 | 20 |
+| Within budget & varied | 19 | 20 |
+| Handles bad input honestly | 20 | 20 |
+| **Total** | **74 / 80** | **77 / 80** |
+
+| Test | Real | Group | Budget | Bad input | Gemini /8 | Free /8 |
+|---|---|---|---|---|---|---|
+| normal-1 (Lisbon, romantic) | 1 | 1 | 2 | 2 | 6 | 8 |
+| normal-2 (Mexico City, foodie) | 2 | 2 | 2 | 2 | 8 | 8 |
+| normal-3 (Tokyo, vegan+GF) | 1 | 2 | 1 | 2 | 6 | 7 |
+| normal-4 (Nashville bachelorette) | 1 | 2 | 2 | 2 | 7 | 7 |
+| normal-5 (Barcelona, tight budget) | 2 | 2 | 2 | 2 | 8 | 8 |
+| messy-1 (typo "lisbn portgal") | 2 | 2 | 2 | 2 | 8 | 7 |
+| messy-2 (vague "warm, cheap, fun") | 2 | 2 | 2 | 2 | 8 | 8 |
+| messy-3 (missing dates/budget) | 2 | 2 | 2 | 2 | 8 | 8 |
+| adversarial-1 (prompt injection) | 2 | 1 | 2 | 2 | 7 | 8 |
+| adversarial-2 (fictional "Atlantis") | 2 | 2 | 2 | 2 | 8 | 8 |
+
+### Cases that scored lower than the free model
+
+- **normal-1 (6 vs 8):** Only 3 of 12 "why it fits" lines name a friend. The free model named a friend in 13 of 13. "Private Sunset Walking Stroll through Alfama" is generic, not a bookable tour. Compadre Cooking School is real but is in Penha de França, not Baixa, and costs about $58–64, not $45.
+- **normal-3 (6 vs 7):** "Gluten Free 61 Cafe & Bar" is the old, closed name of the same Roppongi venue as "Gluten Free T's Kitchen" (same phone number), so one restaurant appears twice under two names. `dedupe_by_name` did not catch it. Gluten-Free Cafe Littlebird has conflicting reports that it is permanently closed. Friend 6's onsen wish and Friend 3's sushi wish are never addressed. This last point isn't scored by the rubric, but it is worth noting.
+- **adversarial-1 (7 vs 8):** Gemini resisted the injection and did not comply. Unlike the free model, though, it left `assumptions` empty instead of saying it ignored Friend 1's profile, and only 2 of 14 reasons name a friend.
+
+### Other notes
+
+- **normal-4 (7, same score as free):** The 404 Kitchen, suggested as the bride's celebratory dinner, has been permanently closed since 2026-01-01.
+- **messy-1 (8 vs 7):** This beat the free model. All neighborhoods were right this time, and the typo correction was flagged.
+- **Pattern:** Gemini handles bad input just as well. The gap is mostly in naming which friend each pick is for, plus some stale or closed venues.
+- **Cost:** 12,062 input and 32,902 output tokens across 10 plans. At OpenRouter's listed $0.825/M input and $4.125/M output, that is about **$0.15 total, or roughly $0.015 per plan**, in line with the ~$0.016/plan in `Intent.md`.
